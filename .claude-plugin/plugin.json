@@ -1,7 +1,7 @@
 {
   "name": "enpitech",
-  "description": "Multi-language code review and developer tools for Claude Code — supports React, Node.js, Python, any language, dependency auditing, fullstack cross-layer reviews, and plain-language PR briefs, and a gated feature factory (plan, build, independent review, full QA with proof).",
-  "version": "2.2.0",
+  "description": "Multi-language code review and developer tools for Claude Code — supports React, Node.js, Python, any language, dependency auditing, fullstack cross-layer reviews, plain-language PR briefs, research, planning, test generation, debugging and release notes, and a gated feature factory (plan, build, independent review, full QA with proof).",
+  "version": "2.3.0",
   "author": {
     "name": "Enpitech"
   },
