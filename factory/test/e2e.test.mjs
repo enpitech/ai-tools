@@ -177,3 +177,23 @@ test('the plan part of the pull request gate runs nothing from the pull request;
   assert.equal(gate('checks').code, 0);
   assert.ok(fs.existsSync(path.join(dir, 'ran.txt')));
 });
+
+test('moving the local copy of the shared branch, or losing it, does not switch the gates off', (t) => {
+  const { dir, save } = setup(t);
+  const push = () => denied(hook(dir, 'pre-bash', { tool_input: { command: 'git push --force' } }));
+  git(dir, 'update-ref', 'refs/remotes/origin/main', 'main');
+  save({ ...basePlan(), status: 'done' }); git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'docs: plan');
+  git(dir, 'branch', '-f', 'main', 'HEAD');
+  assert.equal(push(), 'deny', 'moved');
+  git(dir, 'update-ref', '-d', 'refs/remotes/origin/main'); git(dir, 'branch', '-D', 'main');
+  assert.equal(push(), 'deny', 'gone');
+});
+
+test('text from the plan stays on one line in the pull request check', (t) => {
+  const { dir, save } = setup(t);
+  const plan = basePlan();
+  plan.allowances = [{ id: 'A1', paths: ['package.json'], reason: 'x\n::set-output name=a::b\n##[error]y', decision: null }];
+  save(plan); git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'docs: plan');
+  const out = node(dir, 'scripts/ci-gate.mjs', ['--base', 'main', '--head-branch', 'factory/x', '--only', 'plan']).out;
+  assert.match(out, /please confirm/); assert.doesNotMatch(out, /^::/m); assert.ok(!out.includes('##['));
+});

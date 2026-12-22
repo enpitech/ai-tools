@@ -20,6 +20,13 @@ export function currentBranch(cwd) {
   return tryRun(cwd, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
 }
 
+/** What a git shortcut stands for on this computer, or null. */
+export const aliasOf = (cwd, name) => (/^[\w-]+$/.test(name) ? tryRun(cwd, ['config', '--get', `alias.${name}`]) : null);
+/** True when a setting sends "git push origin HEAD" somewhere other than the branch of the same name. */
+export function pushMapped(cwd) {
+  return Boolean(tryRun(cwd, ['config', '--get-regexp', '^remote\\.origin\\.(push|mirror)$'])) || ['upstream', 'tracking'].includes(tryRun(cwd, ['config', '--get', 'push.default']));
+}
+
 export function makeGit(projectDir, excludeRel = []) {
   const excludes = excludeRel.filter(Boolean);
 
@@ -67,11 +74,11 @@ export function makeGit(projectDir, excludeRel = []) {
       return out == null ? null : out.split('\0').filter(Boolean);
     },
     /** Files changed on disk compared with the base branch (committed or not). */
-    changedSinceBase(base) {
+    changedSinceBase(base, { relative = false } = {}) {
       const baseRev = this.resolve(base) || this.resolve(`origin/${base}`);
       if (!baseRev) return null;
       const mb = tryRun(projectDir, ['merge-base', baseRev, 'HEAD']) || baseRev;
-      const tracked = tryRun(projectDir, ['diff', '--name-only', '--no-renames', '-z', mb]) || '';
+      const tracked = tryRun(projectDir, ['diff', '--name-only', '--no-renames', ...(relative ? ['--relative'] : []), '-z', mb]) || '';
       const untracked = tryRun(projectDir, ['ls-files', '--others', '--exclude-standard', '-z']) || '';
       return [...new Set([...tracked.split('\0'), ...untracked.split('\0')].filter(Boolean))];
     },

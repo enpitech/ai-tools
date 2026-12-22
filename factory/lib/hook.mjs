@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig, projectDirFrom, specsDir } from './config.mjs';
 import { readPlan, readState, checkPlan } from './plan.mjs';
 import { readSetup, setupDone, needsRepo } from './setup.mjs';
-import { currentBranch, makeGit } from './git.mjs';
+import { currentBranch, makeGit, aliasOf, pushMapped } from './git.mjs';
 
 export const KIT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -28,7 +28,7 @@ export function buildCtx(input) {
     // A run made on this branch keeps them on whatever its status says, so an agent cannot switch them off.
     engaged: Boolean(setup) || runOnThisBranch(projectDir, config, planRead),
     setup, setupReady: setupDone(setup) && !needsRepo(start), config, configError, projectDir, cwd: input.cwd || projectDir, kitDir: KIT_DIR, planRead, state,
-    branchOf: (dir) => currentBranch(dir),
+    branchOf: (dir) => currentBranch(dir), aliasOf, pushMapped,
     doneProblems: () => {
       if (!planRead.exists) return [{ message: 'There is no plan file.' }];
       if (planRead.error) return [{ message: planRead.error }];
@@ -40,10 +40,12 @@ export function buildCtx(input) {
 
 function runOnThisBranch(projectDir, config, planRead) {
   if (planRead.exists && (!planRead.plan || planRead.plan.status === 'active')) return true;
-  const dir = specsDir(config);
-  if (!fs.existsSync(path.resolve(projectDir, dir))) return false;
-  const changed = makeGit(projectDir).changedSinceBase(config.baseBranch);
-  return Boolean(changed && changed.some((f) => f === config.planFile || f === config.stateFile));
+  if (!planRead.exists && !fs.existsSync(path.resolve(projectDir, config.stateFile)) && !fs.existsSync(path.resolve(projectDir, specsDir(config)))) return false;
+  const git = makeGit(projectDir);
+  const shared = `origin/${config.baseBranch}`; // the published branch: a local copy of it can be moved
+  const changed = git.changedSinceBase(git.resolve(shared) ? shared : config.baseBranch, { relative: true });
+  if (!changed) return planRead.exists; // cannot tell: keep the rules on
+  return Boolean(changed.some((f) => f === config.planFile || f === config.stateFile));
 }
 
 /** Answer of a PreToolUse hook. "deny" stops the tool call and gives the reason to the agent. */

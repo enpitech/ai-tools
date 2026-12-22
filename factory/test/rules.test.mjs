@@ -229,3 +229,22 @@ test('shell writes to the gates\' own files are refused, inside and outside the 
   for (const cmd of ['echo {} > factory.config.json', 'cp x .claude/settings.json', 'tee /home/u/.claude/settings.json', 'rm ../factory.setup.json', 'sed -i s/a/b/ .claude/factory-kit/lib/rules.mjs', 'rm -rf factory', 'rm factory/plan.json', 'git mv factory old', 'mv factory /tmp/x']) assert.equal(bash(cmd, c), 'deny', cmd);
   for (const cmd of ['cat factory.config.json', 'rm factory/evidence/old.png', 'cp a.png factory/evidence/M1-C1.png']) assert.equal(bash(cmd, c), 'allow', cmd);
 });
+
+test('a push cannot be steered by a branch change, a setting, a variable or a shortcut', () => {
+  for (const cmd of ['git checkout main && git push origin HEAD', 'git switch feat/x; git push origin HEAD', 'git checkout -', 'git checkout @{-1}', 'git branch -m main feat/y', 'git branch -f main HEAD', 'git branch -D main',
+    'git update-ref refs/heads/main HEAD', 'git symbolic-ref HEAD refs/heads/main', 'git config alias.p push', 'git config set remote.origin.push HEAD:main', 'git config --add remote.origin.push HEAD:main', 'git config core.hooksPath /tmp', 'git config --edit',
+    'git remote set-url origin https://example.invalid/x', 'GIT_DIR=/x git push origin HEAD', 'export GIT_DIR=/x', 'env GIT_CONFIG_COUNT=1 git status', 'bash -c "git push --force"', 'eval "git push origin main"', 'bash -lc "cd x && git push origin main"']) assert.equal(bash(cmd), 'deny', cmd);
+  for (const cmd of ['git push -u origin HEAD 2>&1 | tail -3', 'git push origin HEAD > /dev/null 2>&1', 'git push origin HEAD:refs/heads/feat/x', 'git config --get remote.origin.url', 'git config remote.origin.url', 'git remote -v', 'git branch', 'git branch -a', 'git branch -m factory/y', 'GIT_PAGER=cat git log', 'bash -c "npm test"', 'git commit -m "x" 2>&1']) assert.equal(bash(cmd), 'allow', cmd);
+  assert.equal(bash('git branch -m feat/y', ctx({ branch: 'main' })), 'deny');
+  assert.equal(bash('git p', { ...ctx(), aliasOf: (d, n) => (n === 'p' ? 'push origin main' : null) }), 'deny');
+  const mapped = { ...ctx(), pushMapped: () => true };
+  assert.equal(bash('git push origin HEAD', mapped), 'deny');
+  assert.equal(bash('git push origin HEAD:refs/heads/feat/x', mapped), 'allow');
+});
+
+test('the gates\' own files are also safe from redirections, folders, patterns and variables', () => {
+  const c = ctx({ plan: basePlan() });
+  for (const cmd of ['git log > factory.config.json', 'npm test >| .claude/settings.json', 'npm test &> .claude/settings.json', 'echo x >& factory.config.json', 'npm run x 2>.claude/settings.json', 'cp /tmp/settings.json .claude/', 'mv /tmp/factory.config.json .', 'cp -t .claude /tmp/settings.json',
+    'rm -rf .claude', 'rm -rf ..', 'rm -rf *', 'rm factory/*', 'rm -rf fact*', 'rm .claude/sett*', 'rm FACTORY/plan.json', 'cp /tmp/x $PWD/factory.config.json', 'rm -rf {factory,x}']) assert.equal(bash(cmd, c), 'deny', cmd);
+  for (const cmd of ['rm factory/evidence/*.png', 'rm -rf "$TMP/x"', 'mv a.txt .', 'mv shot.png factory/evidence/', 'cp a.txt "$OUT"', 'rm -rf dist/*', 'rm -rf node_modules', 'npm test > /tmp/log.txt 2>&1', 'echo hi >&2']) assert.equal(bash(cmd, c), 'allow', cmd);
+});

@@ -23,7 +23,7 @@
 ## What it does not guarantee
 
 - That a reviewer's judgment is right. Every requirement also carries proof a person can look at.
-- That nobody forged the record. The plan, the replies and the review records are files in the branch, and the hooks stop ordinary attempts to edit them, not a determined program. Require a developer's approval on the pull request; the check lists what they should confirm.
+- That nobody forged the record. The plan, the replies and the review records are files in the branch, and the hooks read commands as text: they stop ordinary attempts, not a program written to get around them. Require a developer's approval on the pull request; the check lists what they should confirm.
 - That an agent's branch is recognised. The check knows it by its name (`factory/` or `claude/`) or its plan; other branches pass as ordinary work.
 
 The rules apply only during factory work: an active plan in the repository, or a cloud session connected by `factory-setup`. Everyone else using this plugin never meets them.
