@@ -12,14 +12,14 @@ const VERDICTS = { type: 'object', required: ['criteria', 'issues'], properties:
 const BUILT = { type: 'object', required: ['status', 'summary', 'gaps'], properties: { status: { enum: ['built', 'blocked'] }, commit: { type: 'string' }, summary: { type: 'string' }, gaps: { type: 'array', items: { type: 'string' } }, gotchas: { type: 'array', items: { type: 'string' } } } }
 const GATE = { type: 'object', required: ['exitCode', 'output'], properties: { exitCode: { type: 'integer' }, output: { type: 'string' } } }
 
-const WEIGHT = 'Give every issue a weight. `must` only when it breaks a criterion or a clear part of the request, breaks something that worked before this feature, loses or exposes someone\'s data, or can take the product down. Everything else is `note`: older problems the feature did not cause, very rare cases, style, ideas, housekeeping. A note is shown to the person and does not hold up the work.'
+const WEIGHT = 'Give every issue a weight. `must` only when it breaks a criterion or a clear part of the request, breaks something that worked before this feature, loses or exposes someone\'s data, or can take the product down. Everything else is `note`: older problems the feature did not cause, very rare cases, style, ideas, housekeeping. A note is shown to the person and does not hold up the work. Leave out remarks nobody would act on: how the review was done, things that are fine, decisions already taken.'
 let notes = [] // real, but not a reason to hold up the work: listed for the person and the developer
 
 // Every id must come back "met" with proof. A missing id is a failure, not a pass.
 function failures(ids, result, foundBy) {
   if (!result) return [{ foundBy, text: `The ${foundBy} did not finish` }]
-  const isNote = (i) => i.weight === 'note' && !i.criterion
-  notes = [...notes, ...result.issues.filter((i) => isNote(i) && !notes.some((x) => x.text === i.text)).map((i) => ({ foundBy, text: i.text }))]
+  const isNote = (i) => i.weight === 'note' // a criterion that is really broken comes back as "not_met" below
+  notes = [...notes, ...result.issues.filter((i) => isNote(i) && !notes.some((x) => x.text === i.text)).map((i) => ({ foundBy, criterion: i.criterion, text: i.text }))]
   const out = result.issues.filter((i) => !isNote(i)).map((i) => ({ foundBy, criterion: i.criterion, text: i.text }))
   for (const id of ids) {
     const c = result.criteria.find((x) => x.id === id)
@@ -29,12 +29,15 @@ function failures(ids, result, foundBy) {
   }
   return out
 }
+const searched = new Set() // who has finished a full review of what; only then may the next one be narrow
 async function review(what, ids, label, before = []) {
-  const again = before.length ? `\nThis is a repeat review. Check that these problems are gone and that the fix broke nothing; do not search the rest again:\n${JSON.stringify(before)}` : ''
+  const narrow = (who) => before.length && searched.has(`${who} ${what}`) ? `\nThis is a repeat review. Check that these problems are gone and that the fix broke nothing; do not search the rest again:\n${JSON.stringify(before)}` : ''
   const [spec, code] = await parallel([
-    () => agent(`Review ${what}. Criteria: ${ids.join(', ')}. Return a verdict and your proof file for every id, plus every other real problem. ${WEIGHT}${again}`, { agentType: P + 'factory-reviewer', model: 'fable', phase: 'Review', label: `review ${label}`, schema: VERDICTS }),
-    () => agent(`Use the code-review skill, at its default effort, on ${again ? `the last code commit of ${what}` : what}. Do not change any file. Return only real defects as issues, and criteria as an empty list. ${WEIGHT}${again}`, { model: 'opus', phase: 'Review', label: `code review ${label}`, schema: VERDICTS }),
+    () => agent(`Review ${what}. Criteria: ${ids.join(', ')}. Return a verdict and your proof file for every id, plus every other real problem. ${WEIGHT}${narrow('spec')}`, { agentType: P + 'factory-reviewer', model: 'fable', phase: 'Review', label: `review ${label}`, schema: VERDICTS }),
+    () => agent(`Review the code of ${narrow('code') ? `the last code commit of ${what}` : what} for real defects. Read every changed line and the code it touches: wrong results, crashes, missing cases, lost or exposed data, things that worked before and no longer do. Prove each suspicion by running the code; drop it if you cannot. Do not change any file. Return only proven defects as issues, and criteria as an empty list. ${WEIGHT}${narrow('code')}`, { model: 'opus', phase: 'Review', label: `code review ${label}`, schema: VERDICTS }),
   ])
+  if (spec && ids.every((id) => spec.criteria.some((c) => c.id === id))) searched.add(`spec ${what}`)
+  if (code) searched.add(`code ${what}`)
   return [...failures(ids, spec, 'reviewer'), ...failures([], code, 'code-review')]
 }
 const stopWith = (reason, more) => ({ finished: false, reason, notes, ...more })

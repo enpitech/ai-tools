@@ -331,7 +331,12 @@ export function checkPlan(plan, stage, opts) {
       if (!arr(i.evidence).length) return say('issue', i.id, `Issue ${i.id} is marked fixed with no proof of the fix.`);
       for (const e of i.evidence) { const p = evidenceProblem(e); if (p) say('issue', i.id, `Proof for the fix of ${i.id}: ${p}.`); }
     }
-    if (i.status === 'noted' && (i.criterion || i.foundBy === 'person')) say('issue', i.id, `Issue ${i.id} is ${i.criterion ? `about criterion ${i.criterion}` : 'from the person'}, so it cannot be set aside as a note. Fix it, or ask the person to accept it.`);
+    if (i.status === 'noted') {
+      const c = i.criterion && allCriteria(plan).map((x) => x.c).find((x) => x.id === i.criterion);
+      const broken = c && !c.waiver && (!c.review || c.review.verdict !== 'met' || (c.qa && c.qa.verdict !== 'met'));
+      if (broken || i.foundBy === 'person') say('issue', i.id, `Issue ${i.id} is ${broken ? `about criterion ${i.criterion}, which is not confirmed` : 'from the person'}, so it cannot be set aside as a note. Fix it, or ask the person to accept it.`);
+    }
+    if (i.status === 'noted' && i.attempts > 0) say('issue', i.id, `Someone already tried to fix issue ${i.id}, so it was not a note. Fix it, or ask the person to accept it.`);
     if (i.status === 'accepted') {
       const p = i.acceptance ? undecided(`ACC:${i.id}`) : `Issue ${i.id} is marked accepted, but only the person can accept a problem unfixed. Add "acceptance" with the reason and ask them.`;
       if (p) say('issue', i.id, p);

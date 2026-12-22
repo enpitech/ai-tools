@@ -38,7 +38,7 @@ test('a clean run: each milestone is reviewed on Fable, then the whole feature i
 test('notes do not start another round; they are recorded and returned', async () => {
   const { result, count, calls } = await run({ code: () => issue('note') });
   assert.equal(result.finished, true); assert.equal(count('build'), 2);
-  assert.deepEqual(result.notes, [{ foundBy: 'code-review', text: 'a note' }], 'listed once');
+  assert.deepEqual(result.notes, [{ foundBy: 'code-review', criterion: undefined, text: 'a note' }], 'listed once');
   assert.match(calls.find((c) => c.kind === 'gate').prompt, /a note/);
 });
 
@@ -46,8 +46,10 @@ test('a real problem is fixed and checked again, without a new search', async ()
   const { result, count, calls } = await run({ code: (n) => (n === 1 ? issue('must') : undefined) });
   assert.equal(result.finished, true); assert.equal(count('build'), 3);
   assert.match(calls.filter((c) => c.kind === 'review')[1].prompt, /repeat review/);
-  const tied = await run({ code: (n) => (n === 1 ? issue('note', { criterion: 'M1-C1' }) : undefined) });
-  assert.equal(tied.count('build'), 3, 'a note about a criterion is a real problem');
+  const tied = await run({ code: () => issue('note', { criterion: 'M1-C1' }) });
+  assert.equal(tied.count('build'), 2, 'a remark about a confirmed criterion is still a note');
+  const broken = await run({ review: (n) => (n === 1 ? { criteria: [{ id: 'M1-C1', verdict: 'not_met', proof: 'x' }], issues: [{ text: 'x', weight: 'note', criterion: 'M1-C1' }] } : undefined) });
+  assert.equal(broken.count('build'), 3, 'a criterion that is not met always goes back');
 });
 
 test('it never passes with a missing verdict, a dead reviewer, or a failed gate', async () => {
@@ -60,4 +62,10 @@ test('it never passes with a missing verdict, a dead reviewer, or a failed gate'
 test('a small question does not stop the other milestones; it is asked before the final QA', async () => {
   const { result, count } = await run({ build: (n) => (n === 1 ? { status: 'built', summary: '', gaps: ['which colour?'] } : undefined) });
   assert.deepEqual([result.finished, result.questions, count('build'), count('QA')], [false, ['which colour?'], 2, 0]);
+});
+
+test('after a reviewer that did not finish, the next review is a full one', async () => {
+  const { calls } = await run({ review: (n) => (n === 1 ? null : undefined), code: (n) => (n === 1 ? issue('must') : undefined) });
+  assert.doesNotMatch(calls.filter((c) => c.kind === 'review')[1].prompt, /repeat review/);
+  assert.match(calls.filter((c) => c.kind === 'code')[1].prompt, /repeat review/);
 });
