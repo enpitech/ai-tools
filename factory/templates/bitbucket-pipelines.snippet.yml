@@ -1,0 +1,27 @@
+# Add to the product repository's bitbucket-pipelines.yml. In Repository settings > Branch restrictions,
+# require passing builds AND one developer's approval: the plan and the recorded reviews are files in
+# the pull request, so a person has the last word.
+definitions:
+  scripts:
+    - script: &kit >-
+        git clone --quiet https://github.com/enpitech/ai-tools.git /tmp/kit && git -C /tmp/kit checkout --quiet PINNED_COMMIT
+        && git fetch origin "$BITBUCKET_PR_DESTINATION_BRANCH:refs/remotes/origin/$BITBUCKET_PR_DESTINATION_BRANCH"
+        && git checkout --quiet --detach "$BITBUCKET_COMMIT"
+pipelines:
+  pull-requests:
+    '**':
+      - step: # runs nothing from the pull request
+          name: Factory plan
+          image: node:22
+          clone: { depth: full }
+          script:
+            - *kit
+            - node /tmp/kit/factory/scripts/ci-gate.mjs --base "origin/$BITBUCKET_PR_DESTINATION_BRANCH" --head-branch "$BITBUCKET_BRANCH" --only plan
+      - step:
+          name: Factory checks
+          image: node:22
+          clone: { depth: full }
+          script:
+            - *kit
+            - npm ci
+            - node /tmp/kit/factory/scripts/ci-gate.mjs --base "origin/$BITBUCKET_PR_DESTINATION_BRANCH" --head-branch "$BITBUCKET_BRANCH" --only checks

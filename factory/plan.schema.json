@@ -1,0 +1,219 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "factory-plan.schema.json",
+  "title": "Factory plan and acceptance file",
+  "description": "One file per run. The agents write it; scripts and hooks read it. A 'decision' is always something only the person can give: it stays null until the person has replied.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "status", "feature", "risk", "gapCheck", "userStates", "gaps", "milestones", "issues", "allowances", "humanReview"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "status": { "enum": ["active", "done", "abandoned"], "description": "'done' is refused unless every rule of the done check passes." },
+    "finalVerify": { "type": ["string", "null"], "description": "Result file of verify.mjs on the finished branch." },
+    "feature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "request", "branch"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1 },
+        "request": { "type": "string", "minLength": 1, "description": "The person's request in their own words, unchanged. The final evaluation compares the result with this text." },
+        "platforms": { "type": "array", "minItems": 1, "items": { "enum": ["web", "android", "ios", "other"] }, "description": "Where this feature is used. Phone tools start only for android or ios. other = nothing on screen." },
+        "design": { "type": "array", "items": { "type": "string" }, "description": "Links to the designs." },
+        "branch": { "type": "string", "minLength": 1 }
+      }
+    },
+    "risk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "reason", "reviewer", "decision"],
+      "properties": {
+        "level": { "enum": ["low", "medium", "high"] },
+        "reason": { "type": "string", "minLength": 1 },
+        "reviewer": { "type": ["string", "null"], "description": "Role of the developer who must review the pull request. Required for medium and high." },
+        "decision": { "$ref": "#/$defs/decision" }
+      }
+    },
+    "gapCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "checked", "decision"],
+      "properties": {
+        "status": { "enum": ["not_run", "asked", "answered"] },
+        "checked": { "type": "string", "description": "What the gap check looked at, in one or two sentences." },
+        "decision": { "$ref": "#/$defs/decision" }
+      }
+    },
+    "userStates": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "userType", "dataState", "sees", "design"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^US[0-9]+$" },
+          "userType": { "type": "string", "minLength": 1 },
+          "dataState": { "type": "string", "minLength": 1 },
+          "sees": { "type": "string", "minLength": 1 },
+          "design": { "type": "string", "minLength": 1, "description": "Link to the designed screen, or the word GAP." }
+        }
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "question", "affects", "suggestedAnswer", "decision"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^G[0-9]+$" },
+          "question": { "type": "string", "minLength": 1 },
+          "affects": { "type": "string", "minLength": 1 },
+          "weight": { "enum": ["ask", "default"], "description": "ask = the person must think about it. default = the suggested answer is used unless they object; still shown to them." },
+          "suggestedAnswer": { "type": "string", "minLength": 1 },
+          "userStateIds": { "type": "array", "items": { "type": "string" } },
+          "milestones": { "type": "array", "items": { "type": "string" }, "description": "Only for a gap found during the build: the milestones it stops. Empty or absent = it stops all of them." },
+          "decision": { "$ref": "#/$defs/decision" }
+        }
+      }
+    },
+    "milestones": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "status", "commit", "verify", "criteria"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^M[0-9]+$" },
+          "title": { "type": "string", "minLength": 1 },
+          "status": { "enum": ["todo", "in_progress", "built", "done", "blocked"], "description": "built = the developer agent handed it over. done = reviewed, every criterion proven, no open issue." },
+          "commit": { "type": ["string", "null"], "description": "The milestone's commit id." },
+          "verify": { "type": ["string", "null"], "description": "Path of the result file verify.mjs wrote for this milestone." },
+          "verifyWaiver": { "$ref": "#/$defs/waiver" },
+          "criteria": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "text", "kind", "status", "evidence", "review"],
+              "properties": {
+                "id": { "type": "string", "pattern": "^M[0-9]+-C[0-9]+$" },
+                "text": { "type": "string", "minLength": 1 },
+                "platform": { "enum": ["web", "android", "ios", "other"], "description": "Where this criterion is checked. Needed when the feature has more than one platform." },
+                "kind": { "enum": ["screen", "data", "behavior", "other"], "description": "screen = needs a screenshot or a recording. data = needs 'expected' and 'source'." },
+                "userStateIds": { "type": "array", "items": { "type": "string" } },
+                "expected": { "type": "string", "description": "For data: the expected value for one real example." },
+                "source": { "type": "string", "description": "For data: where the expected value was worked out from (never our own code)." },
+                "status": { "enum": ["unchecked", "met", "not_met", "waived"] },
+                "evidence": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["type", "path", "by"],
+                    "properties": {
+                      "type": { "enum": ["screenshot", "video", "log", "test", "file"] },
+                      "path": { "type": "string", "minLength": 1, "description": "A file inside the evidence folder." },
+                      "by": { "enum": ["developer", "reviewer", "qa"] },
+                      "note": { "type": "string" }
+                    }
+                  }
+                },
+                "review": {
+                  "type": ["object", "null"],
+                  "additionalProperties": false,
+                  "required": ["verdict"],
+                  "properties": {
+                    "verdict": { "enum": ["met", "not_met", "not_checked"] },
+                    "note": { "type": "string" }
+                  }
+                },
+                "qa": {
+                  "type": ["object", "null"],
+                  "description": "Final QA's own verdict. Only the QA agent writes it.",
+                  "additionalProperties": false,
+                  "required": ["verdict"],
+                  "properties": {
+                    "verdict": { "enum": ["met", "not_met", "not_checked"] },
+                    "note": { "type": "string" }
+                  }
+                },
+                "waiver": { "$ref": "#/$defs/waiver" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "foundBy", "text", "status"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^I[0-9]+$" },
+          "foundBy": { "enum": ["developer", "reviewer", "code-review", "qa", "person"] },
+          "milestone": { "type": ["string", "null"] },
+          "criterion": { "type": ["string", "null"] },
+          "text": { "type": "string", "minLength": 1 },
+          "cause": { "enum": ["not_defined", "not_followed", "wrong_data", "unknown"] },
+          "weight": { "enum": ["must", "note"], "description": "What the reviewer or QA called it. A must is fixed, or accepted by the person; it cannot become a note." },
+          "attempts": { "type": "integer", "minimum": 0 },
+          "status": { "enum": ["open", "fixed", "accepted", "noted"], "description": "noted = real, but outside the request and not a reason to hold up the work. Shown to the person and in the pull request." },
+          "evidence": { "type": "array", "items": { "type": "string" }, "description": "For fixed: files in the evidence folder that show the fix." },
+          "acceptance": { "$ref": "#/$defs/waiver" }
+        }
+      }
+    },
+    "allowances": {
+      "type": "array",
+      "description": "Permission to change shared build setup (lockfiles, build config). One entry per change.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "paths", "reason", "decision"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^A[0-9]+$" },
+          "paths": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+          "reason": { "type": "string", "minLength": 1 },
+          "decision": { "$ref": "#/$defs/decision" }
+        }
+      }
+    },
+    "humanReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "noProblems", "decision"],
+      "properties": {
+        "status": { "enum": ["not_asked", "asked", "received"] },
+        "noProblems": { "type": "boolean" },
+        "decision": { "$ref": "#/$defs/decision" }
+      }
+    }
+  },
+  "$defs": {
+    "decision": {
+      "description": "null until the person replied. 'words' quotes what they said.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["words", "at"],
+      "properties": {
+        "words": { "type": "string", "minLength": 1 },
+        "at": { "type": "string", "minLength": 1 }
+      }
+    },
+    "waiver": {
+      "description": "A way for the person to pass a gate by hand, with the reason written down.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["reason", "decision"],
+      "properties": {
+        "reason": { "type": "string", "minLength": 1 },
+        "decision": { "$ref": "#/$defs/decision" }
+      }
+    }
+  }
+}

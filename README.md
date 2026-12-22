@@ -54,6 +54,9 @@ Multi-pass review system: 5–7 sequential passes per language. Bugs → Securit
 ### 🎨 Figma → Code
 Pixel-perfect implementation from Figma designs via MCP. Auto breakpoints, design tokens, asset export, visual verification.
 
+### 🏭 Feature factory
+A request becomes a numbered plan, a build, an independent review and a full QA pass. Hooks refuse skipped steps.
+
 ### 🔄 Two review scopes
 `cr-*` reviews PR diffs (CI + local).<br />`cra-*` audits the full codebase (local, includes deps).
 
@@ -172,6 +175,8 @@ Two scope prefixes, applied uniformly across all languages:
 | Skill | What it does | Requirements |
 |:------|:-------------|:-------------|
 | `figma-to-code` | Pixel-perfect Figma → responsive production code. Auto breakpoints, DS tokens, asset export, visual verification loop. | Figma MCP + Playwright MCP |
+| `factory` | Builds a feature from a plain-language request: plan, questions, build, independent review, full QA with proof. Code enforces the order. [How it works](factory/README.md) | Claude Code (local or cloud session) |
+| `factory-setup` | Connects a cloud session to a Bitbucket repository, one checked step at a time. GitHub repositories need no setup | Bitbucket API token |
 
 <br />
 
