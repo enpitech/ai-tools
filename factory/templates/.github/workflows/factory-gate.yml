@@ -1,18 +1,29 @@
-# The last gate. Make "factory-gate" a REQUIRED check on the main branch.
+# The last gate. Make BOTH jobs required on the main branch, and require one developer's approval:
+# the plan and the recorded reviews are files in the pull request, so a person has the last word.
 name: factory-gate
 on: { pull_request: {} }
 permissions: { contents: read }
+env: { BASE: "${{ github.base_ref }}", HEAD: "${{ github.head_ref }}" }
 jobs:
-  factory-gate:
+  factory-plan: # runs nothing from the pull request
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0, ref: "${{ github.event.pull_request.head.sha }}" }
+        with: { fetch-depth: 0, ref: "${{ github.event.pull_request.head.sha }}", path: product, persist-credentials: false }
       - uses: actions/checkout@v4
-        with: { repository: enpitech/ai-tools, ref: PINNED_COMMIT, path: .factory-kit }
-      - run: mv .factory-kit "$RUNNER_TEMP/kit"
+        with: { repository: enpitech/ai-tools, ref: PINNED_COMMIT, path: kit, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node kit/factory/scripts/ci-gate.mjs --project product --base "origin/$BASE" --head-branch "$HEAD" --only plan
+  factory-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, ref: "${{ github.event.pull_request.head.sha }}", path: product, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { repository: enpitech/ai-tools, ref: PINNED_COMMIT, path: kit, persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci
-      - run: node "$RUNNER_TEMP/kit/factory/scripts/ci-gate.mjs" --base "origin/$BASE" --head-branch "$HEAD"
-        env: { BASE: "${{ github.base_ref }}", HEAD: "${{ github.head_ref }}" }
+        working-directory: product
+      - run: node kit/factory/scripts/ci-gate.mjs --project product --base "origin/$BASE" --head-branch "$HEAD" --only checks

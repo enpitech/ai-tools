@@ -6,4 +6,4 @@ import { decideAgent } from '../lib/rules.mjs';
 
 runHook((input) => {
   answerPreToolUse(decideAgent(input.tool_input || {}, buildCtx(input)));
-});
+}, { gate: true });

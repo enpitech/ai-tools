@@ -6,4 +6,4 @@ import { decideWorkflow } from '../lib/rules.mjs';
 
 runHook((input) => {
   answerPreToolUse(decideWorkflow(input.tool_input || {}, buildCtx(input)));
-});
+}, { gate: true });

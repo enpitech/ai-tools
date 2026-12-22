@@ -63,17 +63,17 @@ export function makeGit(projectDir, excludeRel = []) {
       if (!baseRev) return null;
       const mb = tryRun(projectDir, ['merge-base', baseRev, commit]);
       if (!mb) return null;
-      const out = tryRun(projectDir, ['diff', '--name-only', mb, commit]);
-      return out == null ? null : out.split('\n').filter(Boolean);
+      const out = tryRun(projectDir, ['diff', '--name-only', '--no-renames', '-z', mb, commit]);
+      return out == null ? null : out.split('\0').filter(Boolean);
     },
     /** Files changed on disk compared with the base branch (committed or not). */
     changedSinceBase(base) {
       const baseRev = this.resolve(base) || this.resolve(`origin/${base}`);
       if (!baseRev) return null;
       const mb = tryRun(projectDir, ['merge-base', baseRev, 'HEAD']) || baseRev;
-      const tracked = tryRun(projectDir, ['diff', '--name-only', mb]) || '';
-      const untracked = tryRun(projectDir, ['ls-files', '--others', '--exclude-standard']) || '';
-      return [...new Set([...tracked.split('\n'), ...untracked.split('\n')].filter(Boolean))];
+      const tracked = tryRun(projectDir, ['diff', '--name-only', '--no-renames', '-z', mb]) || '';
+      const untracked = tryRun(projectDir, ['ls-files', '--others', '--exclude-standard', '-z']) || '';
+      return [...new Set([...tracked.split('\0'), ...untracked.split('\0')].filter(Boolean))];
     },
   };
 }

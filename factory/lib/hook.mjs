@@ -1,4 +1,5 @@
 // Shared plumbing for the hook commands: read the event from stdin, answer in Claude Code's format.
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, projectDirFrom, specsDir } from './config.mjs';
@@ -24,7 +25,8 @@ export function buildCtx(input) {
   const state = readState(projectDir, config);
   return {
     // The gates apply to factory work only: an active run, or a session the setup connected.
-    engaged: Boolean(setup) || (planRead.exists && (!planRead.plan || planRead.plan.status === 'active')),
+    // A run made on this branch keeps them on whatever its status says, so an agent cannot switch them off.
+    engaged: Boolean(setup) || runOnThisBranch(projectDir, config, planRead),
     setup, setupReady: setupDone(setup) && !needsRepo(start), config, configError, projectDir, cwd: input.cwd || projectDir, kitDir: KIT_DIR, planRead, state,
     branchOf: (dir) => currentBranch(dir),
     doneProblems: () => {
@@ -34,6 +36,14 @@ export function buildCtx(input) {
       return checkPlan(planRead.plan, 'done', { state, config, projectDir, git: git.isRepo() ? git : null });
     },
   };
+}
+
+function runOnThisBranch(projectDir, config, planRead) {
+  if (planRead.exists && (!planRead.plan || planRead.plan.status === 'active')) return true;
+  const dir = specsDir(config);
+  if (!fs.existsSync(path.resolve(projectDir, dir))) return false;
+  const changed = makeGit(projectDir).changedSinceBase(config.baseBranch);
+  return Boolean(changed && changed.some((f) => f === config.planFile || f === config.stateFile));
 }
 
 /** Answer of a PreToolUse hook. "deny" stops the tool call and gives the reason to the agent. */
@@ -49,16 +59,25 @@ export function answerPreToolUse(result) {
 }
 
 /**
- * Runs a hook. If the hook itself breaks, the tool call is NOT blocked (a broken gate must not lock
- * the person out of their session); the error is shown instead. Exit code 1 = "hook error, carry on".
+ * Runs a hook. If a gate itself breaks during factory work, the action is refused. Without factory
+ * work the error is only shown (exit code 1), so a fault here never stops people who do not use it.
  */
-export async function runHook(fn) {
+export async function runHook(fn, { gate = false } = {}) {
+  let input = {};
   try {
-    const input = await readInput();
+    input = await readInput();
     await fn(input);
     process.exitCode = process.exitCode || 0;
   } catch (e) {
-    process.stderr.write(`factory-kit hook error (the action was not blocked): ${e && e.stack ? e.stack : e}\n`);
+    if (gate && factoryFilesPresent(input)) {
+      return answerPreToolUse({ decision: 'deny', message: `The factory's own check failed (${e && e.message}), so this action was refused. Tell the person; a new session usually clears it, otherwise a developer must look.` });
+    }
+    process.stderr.write(`factory hook error (the action was not blocked): ${e && e.stack ? e.stack : e}\n`);
     process.exitCode = 1;
   }
+}
+
+function factoryFilesPresent(input) {
+  const start = process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd();
+  return ['factory.setup.json', 'factory/plan.json', 'factory/.gate-state.json', 'factory.config.json'].some((f) => fs.existsSync(path.join(start, f)));
 }

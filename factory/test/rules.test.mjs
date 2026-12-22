@@ -199,9 +199,9 @@ test('agents: a closed run does not take developer agents', async () => {
 });
 
 test('push: the feature branch may be published, a shared branch or a forced push never', () => {
-  for (const cmd of ['git push', 'git push -u origin HEAD', 'git push origin feat/x', 'git push origin HEAD:feat/x']) assert.equal(bash(cmd), 'allow', cmd);
-  for (const cmd of ['git push origin main', 'git push origin HEAD:main', 'git push origin feat/x:refs/heads/main', 'git push --force', 'git push -f origin feat/x', 'git push --force-with-lease=x', 'git push origin +feat/x', 'git push origin :feat/x', 'git push --delete origin feat/x', 'git push --all', 'git push --mirror', 'git checkout main && git push']) assert.equal(bash(cmd), 'deny', cmd);
-  assert.equal(bash('git push', ctx({ branch: 'main' })), 'deny');
+  for (const cmd of ['git push -u origin HEAD', 'git push origin feat/x', 'git push --dry-run origin HEAD']) assert.equal(bash(cmd), 'allow', cmd);
+  for (const cmd of ['git push', 'git push origin HEAD:feat/x', 'git push origin heads/main', 'git push origin refs/heads/*:refs/heads/*', 'git push elsewhere HEAD', 'git -c remote.origin.push=HEAD:main push origin HEAD', 'git --git-dir /x/.git push origin HEAD', 'git -c alias.p=push p origin main', 'git push origin main', 'git push origin HEAD:main', 'git push origin feat/x:refs/heads/main', 'git push --force', 'git push -f origin feat/x', 'git push --force-with-lease=x', 'git push origin +feat/x', 'git push origin :feat/x', 'git push --delete origin feat/x', 'git push --all', 'git push --mirror', 'git checkout main && git push']) assert.equal(bash(cmd), 'deny', cmd);
+  assert.equal(bash('git push origin HEAD', ctx({ branch: 'main' })), 'deny');
   assert.equal(bash('gh pr merge 3 --squash'), 'deny');
   assert.equal(bash('gh pr create --fill'), 'allow');
 });
@@ -222,4 +222,10 @@ test('workflow: the build starts only when answered, on a feature branch, with t
   assert.equal(wf(JSON.stringify(good), ctx({ plan, state })).decision, 'deny', 'text instead of an object');
   assert.equal(decideWorkflow({ script: 'x' }, ctx({ plan, state })).decision, 'deny', 'home-made script');
   assert.equal(decideWorkflow({ name: 'deep-research' }, ctx({ plan, state })).decision, 'allow');
+});
+
+test('shell writes to the gates\' own files are refused, inside and outside the repository', () => {
+  const c = ctx({ plan: basePlan() });
+  for (const cmd of ['echo {} > factory.config.json', 'cp x .claude/settings.json', 'tee /home/u/.claude/settings.json', 'rm ../factory.setup.json', 'sed -i s/a/b/ .claude/factory-kit/lib/rules.mjs', 'rm -rf factory', 'rm factory/plan.json', 'git mv factory old', 'mv factory /tmp/x']) assert.equal(bash(cmd, c), 'deny', cmd);
+  for (const cmd of ['cat factory.config.json', 'rm factory/evidence/old.png', 'cp a.png factory/evidence/M1-C1.png']) assert.equal(bash(cmd, c), 'allow', cmd);
 });

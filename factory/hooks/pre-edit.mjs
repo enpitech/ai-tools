@@ -9,4 +9,4 @@ runHook((input) => {
   const file = t.file_path || t.notebook_path;
   if (typeof file !== 'string') return;
   answerPreToolUse(decideEdit(file, buildCtx(input)));
-});
+}, { gate: true });

@@ -8,4 +8,4 @@ runHook((input) => {
   const command = input.tool_input && input.tool_input.command;
   if (typeof command !== 'string') return;
   answerPreToolUse(decideBash(command, buildCtx(input)));
-});
+}, { gate: true });

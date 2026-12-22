@@ -20,7 +20,11 @@
 | "Done" needs a review verdict, a QA verdict and proof for every requirement | `scripts/plan-check.mjs` |
 | All of it again on the pull request, with settings from the base branch | `scripts/ci-gate.mjs` |
 
-It guarantees that the steps ran. It cannot guarantee that a reviewer's judgment is right, which is why every requirement also carries proof a person can look at.
+## What it does not guarantee
+
+- That a reviewer's judgment is right. Every requirement also carries proof a person can look at.
+- That nobody forged the record. The plan, the replies and the review records are files in the branch, and the hooks stop ordinary attempts to edit them, not a determined program. Require a developer's approval on the pull request; the check lists what they should confirm.
+- That an agent's branch is recognised. The check knows it by its name (`factory/` or `claude/`) or its plan; other branches pass as ordinary work.
 
 The rules apply only during factory work: an active plan in the repository, or a cloud session connected by `factory-setup`. Everyone else using this plugin never meets them.
 
@@ -29,6 +33,6 @@ The rules apply only during factory work: an active plan in the repository, or a
 - **In a repository**: open it in Claude Code and run `/enpitech:factory`.
 - **In a cloud session with a Bitbucket repository**: start a session with "No repository" and run `/enpitech:factory-setup`. It asks for the repository link, then for a key through Claude's secure form.
 - **Checks**: the project's own `typecheck`, `lint`, `test` and `build` scripts are used. To choose others, add `factory.config.json` (`templates/factory.config.json`).
-- **Pull request check**: see `templates/` for GitHub Actions and Bitbucket Pipelines. Make it a required check, or it only warns.
+- **Pull request check**: see `templates/` for GitHub Actions and Bitbucket Pipelines. Make both parts required checks, or they only warn.
 
 Tests: `node --test factory/test/*.test.mjs`

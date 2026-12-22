@@ -129,8 +129,51 @@ test('people who do not use the factory never meet its gates', (t) => {
   git(dir, 'switch', '-q', 'main');
   const all = () => [hook(dir, 'pre-bash', { tool_input: { command: 'npm install x && git push --force' } }), hook(dir, 'pre-edit', { tool_input: { file_path: path.join(dir, 'package.json') } }), hook(dir, 'on-start', { hook_event_name: 'SessionStart' }), hook(dir, 'on-user-prompt', { prompt: 'hi' }), hook(dir, 'on-agent-stop', { agent_type: 'factory-qa' })];
   for (const r of all()) { assert.equal(r.code, 0); assert.equal(r.out, ''); }
-  save({ ...basePlan(), status: 'done' });
+  save({ ...basePlan(), status: 'done' }); git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'merged run');
   for (const r of all().slice(0, 2)) assert.equal(r.out, '', 'a finished run in the repository does not hold up later work');
   save(basePlan());
   assert.equal(denied(all()[0]), 'deny', 'an active run does');
+});
+
+test('answers: the options offered are the agent\'s words, only the chosen one counts; keys are never stored', (t) => {
+  const { dir, save, check } = setup(t);
+  const plan = basePlan(); save(plan);
+  hook(dir, 'on-user-prompt', { tool_response: { questions: [{ question: 'OK?', options: [{ label: 'yes, all good' }, { label: 'no' }] }], answers: { 'OK?': 'no' } } });
+  answer(plan); save(plan);
+  assert.match(check('build').out, /not in any message they sent/);
+  for (const x of [plan.risk, plan.gapCheck, plan.gaps[0]]) x.decision = null;
+  save(plan);
+  hook(dir, 'on-user-prompt', { prompt: 'yes ATATT3' + 'x'.repeat(40) });
+  assert.ok(!fs.readFileSync(path.join(dir, 'factory/.gate-state.json'), 'utf8').includes('ATATT3'));
+});
+
+test('an agent cannot switch the gates off by closing its own run, and a broken gate refuses', (t) => {
+  const { dir, save } = setup(t);
+  const push = () => denied(hook(dir, 'pre-bash', { tool_input: { command: 'git push --force' } }));
+  save({ ...basePlan(), status: 'abandoned' });
+  assert.equal(push(), 'deny', 'not committed');
+  git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'docs: plan');
+  assert.equal(push(), 'deny', 'committed on this branch');
+  write(dir, 'factory.setup.json', 'not json');
+  assert.equal(push(), 'deny', 'unreadable setup');
+});
+
+test('a protected file cannot be hidden by a rename or an odd name', (t) => {
+  const { dir } = setup(t);
+  git(dir, 'mv', 'package-lock.json', 'innocent.txt'); write(dir, 'sub dir/\u00e9/package.json', '{}'); git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'x');
+  return import('../lib/git.mjs').then(({ makeGit }) => {
+    for (const files of [makeGit(dir).changedFiles('main', 'HEAD'), makeGit(dir).changedSinceBase('main')]) { assert.ok(files.includes('package-lock.json')); assert.ok(files.includes('sub dir/\u00e9/package.json')); }
+  });
+});
+
+test('the plan part of the pull request gate runs nothing from the pull request; the checks part does', (t) => {
+  const { dir, save } = setup(t);
+  write(dir, 'factory.config.json', { verify: { workspaces: { app: { steps: [{ name: 't', command: `node -e "require('fs').writeFileSync('ran.txt','x')"` }] } } } });
+  git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'chore: config'); git(dir, 'branch', '-f', 'main', 'HEAD');
+  save(basePlan()); git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'docs: plan');
+  const gate = (only) => node(dir, 'scripts/ci-gate.mjs', ['--base', 'main', '--head-branch', 'factory/x', '--only', only]);
+  assert.equal(gate('plan').code, 1, 'an unfinished run is refused');
+  assert.ok(!fs.existsSync(path.join(dir, 'ran.txt')));
+  assert.equal(gate('checks').code, 0);
+  assert.ok(fs.existsSync(path.join(dir, 'ran.txt')));
 });

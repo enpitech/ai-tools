@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // The last gate, run by the pull request check and not by the agent.
-//   node ci-gate.mjs --base origin/main --head-branch <name>
+//   node ci-gate.mjs --base origin/main --head-branch <name> [--only plan|checks]
+// "plan" runs nothing from the pull request. Run it in its own job, before anything is installed.
 // 1. Reads the gate settings from the BASE branch, so a pull request cannot loosen its own gate.
 // 2. Refuses an agent's branch that has no factory plan.
-// 3. Runs the repository's checks again, on a clean machine.
-// 4. Runs the full "done" check on the plan, the proof and the recorded reviews.
+// 3. Runs the full "done" check on the plan, the proof and the recorded reviews.
+// 4. Runs the repository's checks again, on a clean machine.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -41,13 +42,20 @@ if (!usesFactory) {
 const read = readPlan(projectDir, config);
 if (!read.exists) fail('The plan file is missing.');
 if (read.error) fail(read.error);
-const problems = checkPlan(read.plan, 'done', { state: readState(projectDir, config), config, projectDir, git });
+const problems = arg('--only') === 'checks' ? [] : checkPlan(read.plan, 'done', { state: readState(projectDir, config), config, projectDir, git });
+
+const only = arg('--only');
+// What a developer must confirm: this file cannot prove who wrote these, only that they are written.
+const p = read.plan;
+const confirm = [...p.allowances.map((a) => `change to ${a.paths.join(', ')}: ${a.reason}`), ...p.milestones.flatMap((m) => [m.verifyWaiver && `checks skipped for ${m.id}: ${m.verifyWaiver.reason}`, ...m.criteria.map((c) => c.waiver && `left out, ${c.id}: ${c.waiver.reason}`)]), ...p.issues.map((i) => i.acceptance && `accepted unfixed, ${i.id}: ${i.text}`)].filter(Boolean);
+if (confirm.length) console.log(`FOR THE DEVELOPER WHO APPROVES THIS, please confirm:\n${confirm.map((x) => `- ${x}`).join('\n')}`);
 
 // The checks run into a separate folder, with the base branch's settings.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-gate-'));
-const code = await verify(['--all', '--label', 'ci', '--project', projectDir], console.log, { config, outDir: tmp });
+const code = only === 'plan' ? 0 : await verify(['--all', '--label', 'ci', '--project', projectDir], console.log, { config, outDir: tmp });
 if (code !== 0) problems.push({ where: 'checks', message: 'The repository\'s checks did not pass on a clean machine (see above).' });
 
 if (problems.length) fail(problems.map((p, n) => `${n + 1}. [${p.where}] ${p.message}`).join('\n'));
+if (only === 'checks') { console.log('FACTORY GATE: the repository\'s checks PASSED.'); process.exit(0); }
 console.log(`FACTORY GATE: PASSED. ${read.plan.milestones.flatMap((m) => m.criteria).length} criteria, each with a review, a QA verdict and proof.`);
 process.exit(0);

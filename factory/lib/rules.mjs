@@ -48,17 +48,18 @@ function program(words) {
 }
 
 function gitCall(args) {
-  let dir = null, i = 0;
+  let dir = null, i = 0, odd = false; // odd = options that change what git does or where
   for (; i < args.length; i++) {
     const a = args[i];
     if (a === '-C') { dir = args[++i]; continue; }
-    if (a === '-c') { i++; continue; }
-    if (a.startsWith('-')) continue;
+    if (['-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env', '--super-prefix', '--attr-source'].includes(a)) { i++; odd = true; continue; }
+    if (a.startsWith('-')) { if (!['--no-pager', '-P', '--paginate', '-p'].includes(a)) odd = true; continue; }
     break;
   }
-  return { sub: (args[i] || '').toLowerCase(), rest: args.slice(i + 1), dir };
+  return { sub: (args[i] || '').toLowerCase(), rest: args.slice(i + 1), dir, odd };
 }
 
+const setsAlias = (args) => args.some((a) => /^alias\./i.test(a));
 const COMMIT_LIKE = ['commit', 'merge', 'rebase', 'cherry-pick', 'revert', 'am'];
 const WRITE_VERBS = ['rm', 'mv', 'cp', 'tee', 'touch', 'truncate', 'chmod', 'del', 'erase', 'move', 'copy', 'ren', 'rename', 'rmdir', 'rd',
   'remove-item', 'move-item', 'copy-item', 'rename-item', 'set-content', 'add-content', 'out-file', 'new-item', 'clear-content'];
@@ -95,19 +96,20 @@ export function decideBash(command, ctx) {
     if (p.name === 'git') {
       const g = gitCall(p.args);
       const gitDir = g.dir ? path.resolve(dir, g.dir) : dir;
+      if (g.odd && setsAlias(p.args)) return deny('Git aliases set on the command line are not used here.', 'write the git command itself.');
       if (g.sub === 'push') {
         if (config.push === 'feature-branch') {
+          // Only one plain form is understood, so nothing can be hidden in another one.
+          const branch = switchedTo || (ctx.branchOf ? ctx.branchOf(gitDir) : null);
           const args = g.rest.filter((a) => !a.startsWith('-'));
           const flags = g.rest.filter((a) => a.startsWith('-'));
-          if (flags.some((a) => /^--(force|force-with-lease|force-if-includes|mirror|all|branches|delete|prune)(=|$)/.test(a) || /^-[a-z]*[fd]/.test(a)) || args.some((a) => a.startsWith('+') || a.startsWith(':'))) {
-            return deny('Agents never overwrite or delete published branches.', 'publish only new commits on the feature branch: git push -u origin HEAD.');
-          }
-          const specs = args.slice(1);
-          const targets = (specs.length ? specs : ['HEAD']).map((r) => r.split(':').pop().replace(/^refs\/heads\//, ''))
-            .map((r) => (r === 'HEAD' || r === '@' ? switchedTo || (ctx.branchOf ? ctx.branchOf(gitDir) : null) : r));
-          if (targets.some((t) => !t || config.protectedBranches.includes(t))) {
+          const plain = !g.odd && flags.every((a) => ['-u', '--set-upstream', '-q', '--quiet', '-v', '--verbose', '--dry-run', '-n', '--progress'].includes(a))
+            && args.length === 2 && args[0] === 'origin' && (args[1] === 'HEAD' || args[1] === branch);
+          if (!plain) return deny('Agents publish only their own branch, in one form.', 'use exactly: git push -u origin HEAD.');
+          if (!branch || config.protectedBranches.includes(branch) || branch === config.baseBranch.replace(/^origin\//, '')) {
             return deny('This would publish directly to a shared branch.', 'publish the feature branch (git push -u origin HEAD) and open a pull request.');
           }
+          if (ctx.setup && !/^factory\//.test(branch)) return deny('The branch name must start with "factory/", so the pull request check recognises it.', 'rename it: git branch -m factory/<short-name>.');
           continue;
         }
         if (config.push !== 'ask-when-done') return deny('Agents never publish the branch (git push).', 'finish the work, then tell the person the branch is ready and how to publish it.');
@@ -133,7 +135,7 @@ export function decideBash(command, ctx) {
         }
       }
       if (['checkout', 'restore', 'rm', 'mv'].includes(g.sub)) {
-        const hit = protectedHit(g.rest, gitDir);
+        const hit = protectedHit(g.rest, gitDir, ['rm', 'mv'].includes(g.sub));
         if (hit) return hit;
       }
       continue;
@@ -160,15 +162,20 @@ export function decideBash(command, ctx) {
 
     const writes = WRITE_VERBS.includes(p.name) || (p.name === 'sed' && p.args.some((a) => /^-[a-zA-Z]*i/.test(a) || a === '--in-place'));
     const redirectTargets = words.flatMap((w, i) => (w === '>' && words[i + 1] ? [words[i + 1]] : []));
-    const hit = protectedHit(writes ? p.args : redirectTargets, dir);
+    const hit = protectedHit(writes ? words.slice(1) : redirectTargets, dir, ['rm', 'mv', 'rmdir', 'rd', 'del', 'erase', 'move', 'ren', 'rename', 'remove-item', 'move-item', 'rename-item'].includes(p.name));
     if (hit) return hit;
   }
   return ALLOW;
 
-  function protectedHit(candidates, fromDir) {
+  function protectedHit(candidates, fromDir, removing = false) {
     for (const a of candidates) {
       if (!a || a.startsWith('-') || a === '>') continue;
-      const rel = relPath(projectDir, path.resolve(fromDir, a.replace(/\\/g, '/'))); // Windows-style paths too
+      const abs = path.resolve(fromDir, a.replace(/\\/g, '/')); // Windows-style paths too
+      const own = gateFile(abs, ctx);
+      if (own) return own;
+      const rel = relPath(projectDir, abs);
+      const specs = path.posix.dirname(config.planFile);
+      if (rel && (rel === '.' || rel === specs || rel === config.planFile) && removing) return deny('The plan and its proof are not removed or moved during a run.', 'edit the plan; to stop the run, set its status to "abandoned" and tell the person.');
       if (rel && matchesAny(rel, config.protectedPaths) && !matchesAny(rel, allowed)) {
         return deny(`${rel} is shared build setup (lockfiles and build configuration).`, allowanceHelp(rel));
       }
@@ -181,6 +188,23 @@ function allowanceHelp(what) {
   return `if the feature really needs it, add an entry under "allowances" in the plan file (the paths and the reason, decision: null), explain to the person in plain words what changes in ${what} and why, and wait for their reply. A developer will review that change in the pull request.`;
 }
 
+/** The gates' own files: the record of replies, the settings, the setup and the plugin itself. */
+function gateFile(abs, ctx) {
+  const { config, projectDir } = ctx;
+  const rel = relPath(projectDir, abs);
+  const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+  if (same(abs, path.resolve(projectDir, config.stateFile))) {
+    return deny("This file records the person's replies and belongs to the gates.", 'leave it alone; if a gate is wrong, tell the person.');
+  }
+  const inside = (dir) => { const r = path.relative(dir, abs); return !r.startsWith('..') && !path.isAbsolute(r); };
+  const isConfig = rel && CONFIG_NAMES.some((n) => n.toLowerCase() === rel.toLowerCase());
+  const isSettings = config.protectSettings && /(^|[\\/])\.claude[\\/]settings(\.local)?\.json$/i.test(abs);
+  if ((ctx.kitDir && inside(ctx.kitDir)) || isConfig || isSettings || path.basename(abs).toLowerCase() === 'factory.setup.json') {
+    return deny('The gates and their settings are changed only by the person who installed them.', 'if a rule is in the way, stop and tell the person which rule and why.');
+  }
+  return null;
+}
+
 // ---- editing a file ---------------------------------------------------------
 
 export function decideEdit(filePath, ctx) {
@@ -189,17 +213,8 @@ export function decideEdit(filePath, ctx) {
   if (!filePath) return ALLOW;
   const abs = path.resolve(ctx.cwd || projectDir, filePath);
   const rel = relPath(projectDir, abs);
-  const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
-
-  if (same(abs, path.resolve(projectDir, config.stateFile))) {
-    return deny("This file records the person's replies and belongs to the gates.", 'leave it alone; if a gate is wrong, tell the person.');
-  }
-  const insideKit = ctx.kitDir && !path.relative(ctx.kitDir, abs).startsWith('..') && !path.isAbsolute(path.relative(ctx.kitDir, abs));
-  const isConfig = rel && CONFIG_NAMES.some((n) => n.toLowerCase() === rel.toLowerCase());
-  const isSettings = config.protectSettings && rel && /^\.claude\/settings(\.local)?\.json$/i.test(rel);
-  if (insideKit || isConfig || isSettings || path.basename(abs) === 'factory.setup.json') {
-    return deny('The gates and their settings are changed only by the person who installed them.', 'if a rule is in the way, stop and tell the person which rule and why.');
-  }
+  const own = gateFile(abs, ctx);
+  if (own) return own;
   if (!rel) return ALLOW; // outside the repository: not this kit's business
   if (isInside(rel, path.posix.dirname(config.planFile.replace(/\\/g, '/')))) return ALLOW; // the plan and specs
 
