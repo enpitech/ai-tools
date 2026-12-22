@@ -20,7 +20,7 @@ function failures(ids, result, foundBy) {
   if (!result) return [{ foundBy, text: `The ${foundBy} did not finish` }]
   const isNote = (i) => i.weight === 'note' // a criterion that is really broken comes back as "not_met" below
   notes = [...notes, ...result.issues.filter((i) => isNote(i) && !notes.some((x) => x.text === i.text)).map((i) => ({ foundBy, criterion: i.criterion, text: i.text }))]
-  const out = result.issues.filter((i) => !isNote(i)).map((i) => ({ foundBy, criterion: i.criterion, text: i.text }))
+  const out = result.issues.filter((i) => !isNote(i)).map((i) => ({ foundBy, weight: 'must', criterion: i.criterion, text: i.text }))
   for (const id of ids) {
     const c = result.criteria.find((x) => x.id === id)
     if (!c) out.push({ foundBy, criterion: id, text: `${id} was not reported at all` })
@@ -40,7 +40,7 @@ async function review(what, ids, label, before = []) {
   if (code) searched.add(`code ${what}`)
   return [...failures(ids, spec, 'reviewer'), ...failures([], code, 'code-review')]
 }
-const runGate = (m) => agent(`Run the gate command with: --stage milestone --milestone ${m.id}\nOnly if it exits 0: set the status of ${m.id} to "done" in factory/plan.json, add each of these notes to "issues" there (next free id, foundBy as given, status "noted", text unchanged; skip one that is already there), and commit the factory/ folder. Notes: ${JSON.stringify(notes)}`, { agentType: P + 'factory-clerk', model: 'haiku', phase: 'Gate', label: `gate ${m.id}`, schema: GATE })
+const runGate = (m) => agent(`Run the gate command with: --stage milestone --milestone ${m.id}\nOnly if it exits 0: set the status of ${m.id} to "done" in factory/plan.json, add each of these notes to "issues" there (next free id, foundBy and criterion as given, weight "note", status "noted", text unchanged; skip one that is already there), and commit the factory/ folder. Notes: ${JSON.stringify(notes)}`, { agentType: P + 'factory-clerk', model: 'haiku', phase: 'Gate', label: `gate ${m.id}`, schema: GATE })
 const stopWith = (reason, more) => ({ finished: false, reason, notes, ...more })
 
 const all = args.milestones.flatMap((m) => m.criteria)

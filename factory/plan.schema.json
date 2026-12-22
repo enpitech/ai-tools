@@ -160,6 +160,7 @@
           "criterion": { "type": ["string", "null"] },
           "text": { "type": "string", "minLength": 1 },
           "cause": { "enum": ["not_defined", "not_followed", "wrong_data", "unknown"] },
+          "weight": { "enum": ["must", "note"], "description": "What the reviewer or QA called it. A must is fixed, or accepted by the person; it cannot become a note." },
           "attempts": { "type": "integer", "minimum": 0 },
           "status": { "enum": ["open", "fixed", "accepted", "noted"], "description": "noted = real, but outside the request and not a reason to hold up the work. Shown to the person and in the pull request." },
           "evidence": { "type": "array", "items": { "type": "string" }, "description": "For fixed: files in the evidence folder that show the fix." },
