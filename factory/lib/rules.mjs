@@ -125,7 +125,7 @@ export function decideBash(command, ctx) {
       const at = p.args.findIndex((a) => /^-[a-zA-Z]*c[a-zA-Z]*$/.test(a));
       if (p.name !== 'eval' && at < 0) {
         // Only the plain form "bash script.sh" is understood; options before the file are not.
-        const file = p.args[0] && /^[\w./\\: @][\w./\\: @+-]*$/.test(p.args[0]) ? path.posix.resolve(dir.replace(/\\/g, '/'), p.args[0].replace(/\\/g, '/')) : null;
+        const file = p.args[0] && /^([A-Za-z]:\\[\w.\\ -]+|[\w./: @][\w./: @+-]*)$/.test(p.args[0]) ? path.posix.resolve(dir.replace(/\\/g, '/'), p.args[0].replace(/\\/g, '/')) : null;
         if (p.args[0] === '--version' || (file && !p.args.some((a) => a.includes('<')) && !/^\/(dev|proc)(\/|$)/i.test(file))) continue;
         return deny('Commands are not piped into a shell.', 'run them directly.');
       }
