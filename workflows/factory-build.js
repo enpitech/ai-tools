@@ -23,9 +23,9 @@ function failures(ids, result, foundBy) {
   const out = result.issues.filter((i) => !isNote(i)).map((i) => ({ foundBy, weight: 'must', criterion: i.criterion, text: i.text }))
   for (const id of ids) {
     const c = result.criteria.find((x) => x.id === id)
-    if (!c) out.push({ foundBy, criterion: id, text: `${id} was not reported at all` })
-    else if (c.verdict !== 'met') out.push({ foundBy, criterion: id, text: `${id} is ${c.verdict}: ${c.note || ''}` })
-    else if (!c.proof) out.push({ foundBy, criterion: id, text: `${id} is called met without proof` })
+    if (!c) out.push({ foundBy, weight: 'must', criterion: id, text: `${id} was not reported at all` })
+    else if (c.verdict !== 'met') out.push({ foundBy, weight: 'must', criterion: id, text: `${id} is ${c.verdict}: ${c.note || ''}` })
+    else if (!c.proof) out.push({ foundBy, weight: 'must', criterion: id, text: `${id} is called met without proof` })
   }
   return out
 }
@@ -74,7 +74,7 @@ if (args.mode === 'build') {
 if (questions.length) return stopWith('Every milestone is done; these questions came up on the way', { questions })
 
 // The finished feature: fix, check, review and test again until one round is clean on the same code.
-let open = args.openIssues.map((i) => ({ id: i.id, text: i.text }))
+let open = args.openIssues.map((i) => ({ id: i.id, weight: 'must', text: i.text }))
 for (let n = 1; n <= MAX; n++) {
   const fixed = await agent(`${open.length ? `Fix these problems in the finished feature and look for the same mistake elsewhere:\n${JSON.stringify(open)}\n` : 'Do not change any code. '}Then, on the committed code, run verify.mjs with --all --label final and put its result file in "finalVerify" in factory/plan.json. If a milestone's proof changed, update it.`, { agentType: P + 'factory-developer', phase: 'Build', label: `finished feature, round ${n}`, schema: BUILT })
   if (!fixed) { open = [...open, { foundBy: 'developer', text: 'The developer agent did not finish' }]; continue }
@@ -83,7 +83,7 @@ for (let n = 1; n <= MAX; n++) {
   if (open.length) continue
   const qa = await agent(`Test the finished feature against the whole specification. Criteria: ${all.join(', ')}. Return a verdict and your own proof file for every id, plus every other problem. ${WEIGHT}`, { agentType: P + 'factory-qa', model: 'sonnet', phase: 'Final QA', label: `QA, round ${n}`, schema: VERDICTS })
   open = failures(all, qa, 'qa')
-  if (!open.length) return { finished: true, criteria: all.length, notes, next: 'Add each note to "issues" in the plan (status "noted") if it is not there yet. Show the person the picture sheet and ask for one list of problems.' }
+  if (!open.length) return { finished: true, criteria: all.length, notes, next: 'Add each note to "issues" in the plan (weight "note", status "noted") if it is not there yet. Show the person the picture sheet and ask for one list of problems.' }
   log(`QA round ${n}: ${open.length} problems`)
 }
 return stopWith(`The finished feature still has problems after ${MAX} rounds`, { problems: open })
