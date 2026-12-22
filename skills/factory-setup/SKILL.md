@@ -1,6 +1,6 @@
 ---
 name: factory-setup
-description: Guides a non-technical person through connecting the factory to a Bitbucket repository in a cloud session, one step at a time, and checks every step. Use when the factory is not set up yet, when its access stops working, or when the person asks to set up or connect the factory.
+description: Guides a non-technical person through connecting the factory to a Bitbucket or GitHub repository in a cloud session, one step at a time, and checks every step. Use when the factory is not set up yet, when its access stops working, or when the person asks to set up or connect the factory.
 ---
 # Factory setup
 
@@ -18,7 +18,9 @@ If the step belongs to an admin, say: "This one is not yours to fix. Please send
 
 **cloud** - Open a new session, choose the cloud instead of this computer, and pick "No repository".
 
-**repository** - Ask for the link to the project's page on Bitbucket, and whether it is a mobile app. Then run the check with `--repo <link>` (add `--mobile` for a mobile app).
+**repository** - Ask for the link to the project's page on Bitbucket or GitHub, and whether it is a mobile app. Then run the check with `--repo <link>` (add `--mobile` for a mobile app).
+
+**github** (only when the check says so) - No key is needed. Ask them to start a new cloud session, choose the project under repositories instead of "No repository", and run the factory there. If the project is not in the list, they connect GitHub in that same menu; a company project may need its GitHub owner to approve the Claude app. This session is then finished.
 
 **code-access** - two messages:
 1. *Make the key.* Open https://id.atlassian.com/manage-profile/security/api-tokens, then "Create API token with scopes". Name: "Claude factory". Expiry: up to them; suggest three months. App: Bitbucket. Tick exactly these four: read:repository:bitbucket, write:repository:bitbucket, read:pullrequest:bitbucket, write:pullrequest:bitbucket. Create, copy it, and keep that page open: it is shown only once.

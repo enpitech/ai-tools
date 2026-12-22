@@ -6,11 +6,12 @@
 import { projectDirFrom } from '../lib/config.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { readSetup, checkSetup, markSetup, parseRepoLink, needsRepo, SETUP_FILE } from '../lib/setup.mjs';
+import { readSetup, checkSetup, markSetup, parseRepoLink, needsRepo, isGithubLink, SETUP_FILE } from '../lib/setup.mjs';
 
 const start = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 if (process.argv.includes('--repo')) {
+  if (isGithubLink(arg('--repo'))) { console.log('SETUP: NOT READY\nNext step (person): github\nThis project is on GitHub. It needs no key; start the session from the repository itself.'); process.exit(1); }
   const repo = parseRepoLink(arg('--repo'));
   if (!repo) { console.log('SETUP: NOT READY\nNext step (person): repository\nThat is not a link to a Bitbucket repository.'); process.exit(1); }
   fs.writeFileSync(path.join(start, SETUP_FILE), JSON.stringify({ ...repo, baseBranch: arg('--base') || 'main', folder: 'product', mobile: process.argv.includes('--mobile') }, null, 2) + '\n');

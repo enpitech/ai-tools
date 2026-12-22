@@ -26,6 +26,9 @@ export function parseRepoLink(link) {
   return m ? { workspace: m[1], repository: m[2] } : null;
 }
 
+/** GitHub needs no setup: Claude's cloud sessions open those repositories themselves. */
+export const isGithubLink = (link) => /^(?:https?:\/\/)?(?:[^@/\s]+@)?(?:www\.)?github\.com[/:][^/\s]+\/[^/\s]+/i.test(String(link || '').trim());
+
 function insideRepo(dir) {
   for (let d = path.resolve(dir); ; d = path.dirname(d)) {
     if (fs.existsSync(path.join(d, '.git'))) return true;

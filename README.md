@@ -176,7 +176,7 @@ Two scope prefixes, applied uniformly across all languages:
 |:------|:-------------|:-------------|
 | `figma-to-code` | Pixel-perfect Figma → responsive production code. Auto breakpoints, DS tokens, asset export, visual verification loop. | Figma MCP + Playwright MCP |
 | `factory` | Builds a feature from a plain-language request: plan, questions, build, independent review, full QA with proof. Code enforces the order. [How it works](factory/README.md) | Claude Code (local or cloud session) |
-| `factory-setup` | Connects a cloud session to a Bitbucket repository, one checked step at a time | Bitbucket API token |
+| `factory-setup` | Connects a cloud session to a Bitbucket repository, one checked step at a time. GitHub repositories need no setup | Bitbucket API token |
 
 <br />
 

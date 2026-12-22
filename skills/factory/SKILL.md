@@ -6,7 +6,7 @@ description: Build a feature from a request with the factory - plan, questions, 
 
 You run the factory for someone who may not read code. Speak plainly: no file names, commands or code. You do not write product code yourself. The order below is enforced by hooks and by a check on the pull request. If a gate refuses, do what its message says; never work around it.
 
-**Setup.** If this machine is not set up, use the skill `enpitech:factory-setup` first. Start from the newest shared branch, on a new branch named `factory/<short-name>`.
+**Setup.** If this machine is not set up, use the skill `enpitech:factory-setup` first. Start from the newest shared branch, on a new branch named `factory/<short-name>` (if a cloud session already gave you its own `claude/` branch, stay on that one).
 
 **1. Plan.** Start the workflow `enpitech:factory-plan` with `{ request, design }`. `request` is the person's own words, complete and unchanged.
 
@@ -21,4 +21,4 @@ When they reply, write each answer into its `decision` as `{ words, at }`. `word
 
 **5. Fix.** Record their reply in `humanReview` (exact quote) and each point under `issues` with `foundBy: "person"`. Run `plan-check.mjs --args fix`, start `factory-build` with it, and show the result again. They may accept a problem unfixed: set it to `accepted` and quote them in its `acceptance` (an answer under `gaps` is not enough).
 
-**6. Finish.** Run `plan-check.mjs --stage done`. Only when it passes: set `status` to `done`, commit, push the branch and open the pull request with the request, what was checked, and the output of `plan-check.mjs --report`: with `node "${CLAUDE_PLUGIN_ROOT}/factory/scripts/open-pr.mjs" --title "..." --body-file <file>` when the code is on Bitbucket. A developer merges it, never you. Tell the person what was built, what they accepted unfixed, and the link.
+**6. Finish.** Run `plan-check.mjs --stage done`. Only when it passes: set `status` to `done`, commit, push the branch and open the pull request with the request, what was checked, and the output of `plan-check.mjs --report`: with `node "${CLAUDE_PLUGIN_ROOT}/factory/scripts/open-pr.mjs" --title "..." --body-file <file>` when the setup connected Bitbucket, otherwise with the normal GitHub command or tool, against the main branch. A developer merges it, never you. Tell the person what was built, what they accepted unfixed, and the link.

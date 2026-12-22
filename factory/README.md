@@ -30,7 +30,7 @@ The rules apply only during factory work: an active plan in the repository, or a
 
 ## Use it
 
-- **In a repository**: open it in Claude Code and run `/enpitech:factory`.
+- **In a repository, or with GitHub**: open it in Claude Code, on your computer or as a cloud session with that repository chosen, and run `/enpitech:factory`. No setup.
 - **In a cloud session with a Bitbucket repository**: start a session with "No repository" and run `/enpitech:factory-setup`. It asks for the repository link, then for a key through Claude's secure form.
 - **Checks**: the project's own `typecheck`, `lint`, `test` and `build` scripts are used. To choose others, add `factory.config.json` (`templates/factory.config.json`).
 - **Phone screens** (mobile apps): QA uses an Android emulator or iPhone simulator on this machine when there is one, otherwise Expo's cloud if the connector is on. Both are optional; without either, phone requirements are reported as not checked. `scripts/phone-check.mjs` says what a machine can do.

@@ -101,3 +101,12 @@ test('the phone check says what is missing and never fails without an explanatio
   tool('emulator/emulator', '[ "$1" = -list-avds ] && echo Pixel_8; exit 0');
   assert.equal(run(env).code, 0);
 });
+
+test('a GitHub link is sent to the session that opens it directly, and nothing is written', (t) => {
+  const dir = tmpDir(t);
+  for (const link of ['https://github.com/acme/shop', 'git@github.com:acme/shop.git', 'github.com/acme/shop/tree/main']) {
+    const r = node(dir, 'scripts/setup-check.mjs', ['--repo', link]);
+    assert.equal(r.code, 1); assert.match(r.out, /Next step \(person\): github/); assert.ok(!fs.existsSync(path.join(dir, 'factory.setup.json')));
+  }
+  assert.doesNotMatch(node(dir, 'scripts/setup-check.mjs', ['--repo', 'https://example.com/github.com/a/b']).out, /: github/);
+});
