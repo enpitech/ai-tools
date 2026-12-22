@@ -54,6 +54,9 @@ Multi-pass review system: 5–7 sequential passes per language. Bugs → Securit
 ### 🎨 Figma → Code
 Pixel-perfect implementation from Figma designs via MCP. Auto breakpoints, design tokens, asset export, visual verification.
 
+### 🧭 Research, plan, test, ship
+Cited research, planning interviews, test generation, root-cause tracing, commit and release texts.
+
 ### 🏭 Feature factory
 A request becomes a numbered plan, a build, an independent review and a full QA pass. Hooks refuse skipped steps.
 
@@ -179,6 +182,44 @@ Two scope prefixes, applied uniformly across all languages:
 | `factory-setup` | Connects a cloud session to a Bitbucket repository, one checked step at a time. GitHub repositories need no setup | Bitbucket API token |
 
 <br />
+
+### Research and planning
+
+| Skill | What it does |
+|:------|:-------------|
+| `rs-deep` | Deep research before planning: docs, issues, community reports, prior art, security notices. Every claim cited |
+| `rs-library-pick` | Evidence-backed comparison between libraries |
+| `rs-migrate` | Breaking changes, tools and real reports before a version upgrade |
+| `pl-grill` | Planning interview, one question at a time, ends in `plan.md` |
+| `pl-architect` | Splits a large feature into a sequence of reviewable PRs |
+
+<br />
+
+### Tests and focused audits
+
+| Skill | What it does |
+|:------|:-------------|
+| `gn-test-react` | React/Next.js tests with the runner the project already has |
+| `gn-test-node` | Node.js tests: async paths, errors, routes |
+| `gn-test-python` | Python tests: pytest, async, Django/Flask/FastAPI |
+| `a11y-audit` | Accessibility audit against WCAG 2.2 AA |
+| `perf-audit` | Performance audit, largest impact first |
+
+<br />
+
+### Debugging and shipping
+
+| Skill | What it does |
+|:------|:-------------|
+| `bug-trace` | From symptom to root cause. Writes a report, never a fix |
+| `env-doctor` | Why a project will not start, build or test here. Changes nothing |
+| `commit-write` | Commit message from the staged changes; commits only after your yes |
+| `pr-write` | Pull request description from the branch and its plan |
+| `changelog` | Release notes between two versions |
+
+<br />
+
+They hand over through files, so you can use one alone or in a row: `rs-deep` → `pl-grill` → build → `gn-test-*` → `cr-*` → `commit-write` → `pr-write`. For a non-obvious bug, start with `bug-trace`. To have the whole path run and checked for you, use `factory`.
 
 ---
 
