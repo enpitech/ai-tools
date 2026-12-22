@@ -1,0 +1,11 @@
+# Builds the app on Expo's servers and runs the Maestro flows with a recording. No laptop needed.
+# Needs the "e2e-test" build profile in eas.json (withoutCredentials, ios.simulator, android apk).
+name: Factory UI tests
+jobs:
+  build_ios:
+    type: build
+    params: { platform: ios, profile: e2e-test }
+  test_ios:
+    needs: [build_ios]
+    type: maestro
+    params: { build_id: "${{ needs.build_ios.outputs.build_id }}", flow_path: .maestro, record_screen: true }

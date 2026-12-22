@@ -1,0 +1,15 @@
+# Add to the product repository's bitbucket-pipelines.yml. Then require a passing build before merge
+# (Repository settings > Branch restrictions), so a refused run cannot be merged.
+pipelines:
+  pull-requests:
+    '**':
+      - step:
+          name: Factory gate
+          image: node:22
+          clone: { depth: full }
+          script:
+            - git clone --quiet https://github.com/enpitech/ai-tools.git /tmp/kit && git -C /tmp/kit checkout --quiet PINNED_COMMIT
+            - git fetch origin "$BITBUCKET_PR_DESTINATION_BRANCH:refs/remotes/origin/$BITBUCKET_PR_DESTINATION_BRANCH"
+            - git checkout --quiet --detach "$BITBUCKET_COMMIT"
+            - npm ci
+            - node /tmp/kit/factory/scripts/ci-gate.mjs --base "origin/$BITBUCKET_PR_DESTINATION_BRANCH" --head-branch "$BITBUCKET_BRANCH"

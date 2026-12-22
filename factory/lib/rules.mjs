@@ -1,0 +1,311 @@
+// What the hooks decide. Pure functions: everything they need comes in through `ctx`, so they are
+// tested without Claude Code. Each returns { decision: 'allow' | 'deny' | 'ask', message? }.
+//
+// ctx = { config, projectDir, cwd, kitDir, planRead: { exists, plan, error }, state,
+//         branchOf(dir) -> string|null, doneProblems() -> [] }
+import path from 'node:path';
+import { relPath, matchesAny, isInside, CONFIG_NAMES } from './config.mjs';
+import { checkPlan, allowedPaths } from './plan.mjs';
+
+const ALLOW = { decision: 'allow' };
+const deny = (why, next) => ({ decision: 'deny', message: `Blocked by the factory rules. ${why}${next ? `\nWhat to do instead: ${next}` : ''}` });
+
+// ---- reading a shell command (best effort; the diff check in plan-check is the real net) --------
+
+/** Splits a command line into simple commands, each a list of words (quotes removed). */
+export function splitCommand(command) {
+  const segments = [];
+  let words = [], word = '', quote = null, has = false;
+  const endWord = () => { if (has) words.push(word); word = ''; has = false; };
+  const endSeg = () => { endWord(); if (words.length) segments.push(words); words = []; };
+  const s = String(command || '');
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quote) { if (c === quote) quote = null; else word += c; continue; }
+    if (c === '"' || c === "'") { quote = c; has = true; continue; }
+    if (c === '\\' && i + 1 < s.length && /["'\s;&|]/.test(s[i + 1])) { word += s[++i]; has = true; continue; }
+    if (c === '\n' || c === ';' || c === '|' || c === '&' || c === '(' || c === ')') { endSeg(); continue; }
+    if (c === '>') { endWord(); words.push('>'); if (s[i + 1] === '>') i++; continue; }
+    if (/\s/.test(c)) { endWord(); continue; }
+    word += c; has = true;
+  }
+  endSeg();
+  return segments;
+}
+
+const baseName = (w) => String(w).replace(/\\/g, '/').split('/').pop().toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, '');
+
+/** Drops `VAR=x`, `sudo`, `npx` and friends from the front, so the real program comes first. */
+function program(words) {
+  let w = [...words];
+  while (w.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0]) || ['sudo', 'command', 'time', 'env', 'call', 'start'].includes(baseName(w[0])))) w.shift();
+  if (w.length > 1 && ['npx', 'pnpx', 'bunx'].includes(baseName(w[0]))) {
+    w.shift();
+    while (w.length && w[0].startsWith('-')) w.shift();
+  }
+  if (!w.length) return null;
+  return { name: baseName(w[0]).replace(/@.*$/, ''), args: w.slice(1) };
+}
+
+function gitCall(args) {
+  let dir = null, i = 0;
+  for (; i < args.length; i++) {
+    const a = args[i];
+    if (a === '-C') { dir = args[++i]; continue; }
+    if (a === '-c') { i++; continue; }
+    if (a.startsWith('-')) continue;
+    break;
+  }
+  return { sub: (args[i] || '').toLowerCase(), rest: args.slice(i + 1), dir };
+}
+
+const COMMIT_LIKE = ['commit', 'merge', 'rebase', 'cherry-pick', 'revert', 'am'];
+const WRITE_VERBS = ['rm', 'mv', 'cp', 'tee', 'touch', 'truncate', 'chmod', 'del', 'erase', 'move', 'copy', 'ren', 'rename', 'rmdir', 'rd',
+  'remove-item', 'move-item', 'copy-item', 'rename-item', 'set-content', 'add-content', 'out-file', 'new-item', 'clear-content'];
+const PM_CHANGES = {
+  npm: ['uninstall', 'remove', 'rm', 'un', 'update', 'up', 'upgrade', 'dedupe', 'prune', 'version', 'link'],
+  pnpm: ['add', 'remove', 'rm', 'uninstall', 'update', 'up', 'upgrade', 'dedupe', 'link'],
+  yarn: ['add', 'remove', 'upgrade', 'up', 'dedupe', 'link'],
+  bun: ['add', 'remove', 'update', 'link'],
+};
+
+export function decideBash(command, ctx) {
+  if (ctx.engaged === false) return ALLOW;
+  const { config, projectDir } = ctx;
+  const plan = ctx.planRead && ctx.planRead.plan;
+  const allowed = plan ? allowedPaths(plan, ctx.state) : [];
+  const stateName = path.basename(config.stateFile);
+  if (String(command || '').includes(stateName)) {
+    return deny(`The file ${stateName} records the person's replies and belongs to the gates.`, 'leave it alone; if a gate is wrong, tell the person.');
+  }
+
+  if (/pullrequests\/\d+\/(merge|approve)/.test(String(command || ''))) return deny('Agents never approve or merge a pull request.', 'tell the person it is ready; a developer merges it.');
+
+  let dir = ctx.cwd || projectDir;
+  let switchedTo = null; // a branch this same command line moved to
+  for (const words of splitCommand(command)) {
+    const p = program(words);
+    if (!p) continue;
+
+    if (p.name === 'cd' || p.name === 'pushd' || p.name === 'set-location') {
+      if (p.args[0]) { dir = path.resolve(dir, p.args.find((a) => !a.startsWith('-') && a !== '/d') || '.'); switchedTo = null; }
+      continue;
+    }
+
+    if (p.name === 'git') {
+      const g = gitCall(p.args);
+      const gitDir = g.dir ? path.resolve(dir, g.dir) : dir;
+      if (g.sub === 'push') {
+        if (config.push === 'feature-branch') {
+          const args = g.rest.filter((a) => !a.startsWith('-'));
+          const flags = g.rest.filter((a) => a.startsWith('-'));
+          if (flags.some((a) => /^--(force|force-with-lease|force-if-includes|mirror|all|branches|delete|prune)(=|$)/.test(a) || /^-[a-z]*[fd]/.test(a)) || args.some((a) => a.startsWith('+') || a.startsWith(':'))) {
+            return deny('Agents never overwrite or delete published branches.', 'publish only new commits on the feature branch: git push -u origin HEAD.');
+          }
+          const specs = args.slice(1);
+          const targets = (specs.length ? specs : ['HEAD']).map((r) => r.split(':').pop().replace(/^refs\/heads\//, ''))
+            .map((r) => (r === 'HEAD' || r === '@' ? switchedTo || (ctx.branchOf ? ctx.branchOf(gitDir) : null) : r));
+          if (targets.some((t) => !t || config.protectedBranches.includes(t))) {
+            return deny('This would publish directly to a shared branch.', 'publish the feature branch (git push -u origin HEAD) and open a pull request.');
+          }
+          continue;
+        }
+        if (config.push !== 'ask-when-done') return deny('Agents never publish the branch (git push).', 'finish the work, then tell the person the branch is ready and how to publish it.');
+        const problems = ctx.doneProblems ? ctx.doneProblems() : ['the done check could not run'];
+        if (problems.length) return deny(`The branch may be published only when the run passes the done check, and ${problems.length} thing(s) are still missing.`, 'run plan-check.mjs --stage done and resolve what it lists.');
+        return { decision: 'ask', message: 'Every check passed. Publishing the branch (git push) needs your OK.' };
+      }
+      if (g.sub === 'config' && g.rest.some((a) => a === '--global' || a === '--system')) {
+        return deny('Git settings for the whole computer are not changed by agents.', 'set it for this repository only (without --global), or ask the person.');
+      }
+      if (g.sub === 'checkout' || g.sub === 'switch') {
+        const flag = g.rest.findIndex((a) => ['-b', '-B', '-c', '-C', '--orphan'].includes(a));
+        const target = flag >= 0 ? g.rest[flag + 1] : g.rest.find((a) => !a.startsWith('-'));
+        if (target && !g.rest.includes('--')) switchedTo = target;
+      }
+      if (COMMIT_LIKE.includes(g.sub)) {
+        const branch = switchedTo || (ctx.branchOf ? ctx.branchOf(gitDir) : null);
+        if (branch && config.protectedBranches.includes(branch)) {
+          return deny(`This would change the shared branch "${branch}" (git ${g.sub}).`, 'create a feature branch first (git switch -c <name>) and commit there.');
+        }
+        if (g.sub === 'commit' && config.blockNoVerify && g.rest.some((a) => a === '--no-verify' || /^-[a-mo-zA-Z]*n[a-zA-Z]*$/.test(a))) {
+          return deny("The commit skips the repository's own checks (--no-verify).", 'commit without that flag and fix what the checks report.');
+        }
+      }
+      if (['checkout', 'restore', 'rm', 'mv'].includes(g.sub)) {
+        const hit = protectedHit(g.rest, gitDir);
+        if (hit) return hit;
+      }
+      continue;
+    }
+
+    if (p.name === 'gh' && p.args[0] === 'pr' && p.args[1] === 'merge') {
+      return deny('Agents never merge a pull request.', 'tell the person the pull request is ready; a developer merges it.');
+    }
+
+    if (PM_CHANGES[p.name]) {
+      const sub = (p.args.find((a) => !a.startsWith('-')) || '').toLowerCase();
+      const rest = p.args.slice(p.args.indexOf(sub) + 1).filter((a) => !a.startsWith('-'));
+      const adds = ['install', 'i', 'add'].includes(sub) && (rest.length > 0 || (p.name !== 'npm' && sub === 'add'));
+      const changes = adds || PM_CHANGES[p.name].includes(sub) || (sub === 'audit' && rest[0] === 'fix') || (sub === 'pkg' && ['set', 'delete'].includes(rest[0]));
+      if (changes) {
+        const files = ['package.json', 'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml'];
+        const guarded = files.some((f) => matchesAny(f, config.protectedPaths));
+        if (guarded && !files.some((f) => matchesAny(f, allowed))) {
+          return deny(`"${p.name} ${sub}" changes the project's packages (package.json and the lockfile). That is shared build setup.`, allowanceHelp('package.json and the lockfile'));
+        }
+      }
+      continue;
+    }
+
+    const writes = WRITE_VERBS.includes(p.name) || (p.name === 'sed' && p.args.some((a) => /^-[a-zA-Z]*i/.test(a) || a === '--in-place'));
+    const redirectTargets = words.flatMap((w, i) => (w === '>' && words[i + 1] ? [words[i + 1]] : []));
+    const hit = protectedHit(writes ? p.args : redirectTargets, dir);
+    if (hit) return hit;
+  }
+  return ALLOW;
+
+  function protectedHit(candidates, fromDir) {
+    for (const a of candidates) {
+      if (!a || a.startsWith('-') || a === '>') continue;
+      const rel = relPath(projectDir, path.resolve(fromDir, a.replace(/\\/g, '/'))); // Windows-style paths too
+      if (rel && matchesAny(rel, config.protectedPaths) && !matchesAny(rel, allowed)) {
+        return deny(`${rel} is shared build setup (lockfiles and build configuration).`, allowanceHelp(rel));
+      }
+    }
+    return null;
+  }
+}
+
+function allowanceHelp(what) {
+  return `if the feature really needs it, add an entry under "allowances" in the plan file (the paths and the reason, decision: null), explain to the person in plain words what changes in ${what} and why, and wait for their reply. A developer will review that change in the pull request.`;
+}
+
+// ---- editing a file ---------------------------------------------------------
+
+export function decideEdit(filePath, ctx) {
+  if (ctx.engaged === false) return ALLOW;
+  const { config, projectDir } = ctx;
+  if (!filePath) return ALLOW;
+  const abs = path.resolve(ctx.cwd || projectDir, filePath);
+  const rel = relPath(projectDir, abs);
+  const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+
+  if (same(abs, path.resolve(projectDir, config.stateFile))) {
+    return deny("This file records the person's replies and belongs to the gates.", 'leave it alone; if a gate is wrong, tell the person.');
+  }
+  const insideKit = ctx.kitDir && !path.relative(ctx.kitDir, abs).startsWith('..') && !path.isAbsolute(path.relative(ctx.kitDir, abs));
+  const isConfig = rel && CONFIG_NAMES.some((n) => n.toLowerCase() === rel.toLowerCase());
+  const isSettings = config.protectSettings && rel && /^\.claude\/settings(\.local)?\.json$/i.test(rel);
+  if (insideKit || isConfig || isSettings || path.basename(abs) === 'factory.setup.json') {
+    return deny('The gates and their settings are changed only by the person who installed them.', 'if a rule is in the way, stop and tell the person which rule and why.');
+  }
+  if (!rel) return ALLOW; // outside the repository: not this kit's business
+  if (isInside(rel, path.posix.dirname(config.planFile.replace(/\\/g, '/')))) return ALLOW; // the plan and specs
+
+  const read = ctx.planRead || { exists: false };
+  if (matchesAny(rel, config.protectedPaths)) {
+    const allowed = read.plan ? allowedPaths(read.plan, ctx.state) : [];
+    if (!matchesAny(rel, allowed)) return deny(`${rel} is shared build setup (lockfiles and build configuration).`, allowanceHelp(rel));
+  }
+  if (read.exists && read.error) return deny(read.error, `repair ${config.planFile} first.`);
+  if (read.exists && read.plan.status === 'active') {
+    const problems = checkPlan(read.plan, 'build', { state: ctx.state, config, projectDir, skipScopedGaps: true });
+    if (problems.length) {
+      return deny(`No code is written before the plan is complete and the person has answered the open questions. Missing:\n${list(problems)}`,
+        `finish the plan in ${config.planFile}, ask the person, and wait for the reply. Files in the specs folder can still be edited.`);
+    }
+  }
+  return ALLOW;
+}
+
+// ---- starting the build workflow ---------------------------------------------
+
+/** The list the build workflow works from. It must be the plan's own list, nothing left out. */
+export function workflowArgs(plan, mode) {
+  return {
+    mode,
+    milestones: plan.milestones.map((m) => ({ id: m.id, title: m.title, status: m.status, criteria: m.criteria.filter((c) => !c.waiver).map((c) => c.id) })),
+    openIssues: plan.issues.filter((i) => i.status === 'open').map((i) => ({ id: i.id, text: i.text })),
+  };
+}
+
+export function decideWorkflow(input, ctx) {
+  const read = ctx.planRead || { exists: false };
+  const name = String(input.name || '').split(':').pop();
+  const active = read.exists && read.plan && read.plan.status === 'active';
+  if (ctx.setupReady === false && /^factory-/.test(name)) return deny('This machine is not connected to the code yet.', 'use the skill enpitech:factory-setup and guide the person through it.');
+  if (name !== 'factory-build') {
+    if (active && (input.script || input.scriptPath) && !input.resumeFromRunId) {
+      return deny('A factory run is active, so work goes through the factory\'s own workflows, not a script written on the spot.', 'start the workflow "factory-build" with the arguments printed by plan-check.mjs --args build.');
+    }
+    return ALLOW;
+  }
+  if (!read.exists) return deny('There is no plan file yet.', 'run the planning workflow first.');
+  if (read.error) return deny(read.error, `repair ${ctx.config.planFile} first.`);
+  if (!active) return deny(`This run is marked "${read.plan.status}".`, 'start a new plan for new work.');
+  const branch = ctx.branchOf ? ctx.branchOf(ctx.projectDir) : null;
+  if (!branch || ctx.config.protectedBranches.includes(branch)) return deny('The build needs its own feature branch.', 'create one first (git switch -c <name>).');
+  if (ctx.setup && !/^factory\//.test(branch)) return deny('The branch name must start with "factory/", so the pull request check recognises it.', 'rename it: git branch -m factory/<short-name>.');
+  const problems = checkPlan(read.plan, 'build', { state: ctx.state, config: ctx.config, projectDir: ctx.projectDir, skipScopedGaps: true });
+  if (problems.length) return deny(`The build starts only after the plan is complete and the person has answered. Missing:\n${list(problems)}`, 'ask the person the open questions in plain language and wait for the reply.');
+  const mode = input.args && input.args.mode;
+  if (!['build', 'fix'].includes(mode) || JSON.stringify(sortKeys(input.args)) !== JSON.stringify(sortKeys(workflowArgs(read.plan, mode)))) {
+    return deny('The list given to the build is not the plan\'s own list of milestones and criteria.', 'run plan-check.mjs --args build (or --args fix) and pass its output unchanged, as an object.');
+  }
+  return ALLOW;
+}
+function sortKeys(v) {
+  if (Array.isArray(v)) return v.map(sortKeys);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])]));
+  return v;
+}
+
+// ---- starting a subagent ----------------------------------------------------
+
+export function decideAgent(toolInput, ctx) {
+  const { config, projectDir } = ctx;
+  const type = String((toolInput && toolInput.subagent_type) || 'general-purpose');
+  const short = type.split(':').pop();
+  const isDev = config.agents.developer.includes(short);
+  const early = config.agents.allowedBeforeBuild.includes(short);
+  const read = ctx.planRead || { exists: false };
+
+  if (!read.exists) {
+    return isDev ? deny('There is no plan file yet, so a developer agent has nothing to build against.', `write ${config.planFile} first (see the factory skill, Phase 2).`) : ALLOW;
+  }
+  if (read.error) return early ? ALLOW : deny(read.error, `repair ${config.planFile} first.`);
+  const plan = read.plan;
+  if (plan.status !== 'active') return isDev ? deny(`This run is marked "${plan.status}".`, 'start a new plan for new work.') : ALLOW;
+
+  if (!isDev) {
+    if (early) return ALLOW;
+    const problems = checkPlan(plan, 'build', { state: ctx.state, config, projectDir, skipScopedGaps: true });
+    if (!problems.length) return ALLOW;
+    return deny(`Until the plan is complete and the person has answered the open questions, only research and review agents may start (${config.agents.allowedBeforeBuild.join(', ')}). Missing:\n${list(problems)}`,
+      'ask the person the open questions in plain language, each with a suggested answer, and wait for the reply.');
+  }
+
+  const text = `${toolInput.description || ''}\n${toolInput.prompt || ''}`;
+  const named = plan.milestones && Array.isArray(plan.milestones)
+    ? plan.milestones.map((m) => m && m.id).filter((id) => id && new RegExp(`\\b${id}\\b`).test(text)) : [];
+  if (named.length !== 1) {
+    return deny(`A developer agent builds exactly one milestone, and its prompt must name it (found: ${named.length ? named.join(', ') : 'none'}).`, 'start the agent with a prompt that names one milestone id from the plan, for example "build milestone M2".');
+  }
+  const branch = ctx.branchOf ? ctx.branchOf(projectDir) : null;
+  if (branch && config.protectedBranches.includes(branch)) {
+    return deny(`The repository is on the shared branch "${branch}".`, 'create the feature branch first (Phase 0), then start the developer agent.');
+  }
+  const problems = checkPlan(plan, 'build', { state: ctx.state, config, projectDir, forMilestone: named[0] });
+  if (problems.length) {
+    return deny(`Developer agents start only after the plan is complete and the person has answered the open questions. Missing:\n${list(problems)}`,
+      'ask the person the open questions in plain language, each with a suggested answer, and wait for the reply.');
+  }
+  return ALLOW;
+}
+
+function list(problems) {
+  const shown = problems.slice(0, 8).map((p) => `- ${p.message}`);
+  if (problems.length > 8) shown.push(`- ...and ${problems.length - 8} more (run plan-check.mjs --stage build).`);
+  return shown.join('\n');
+}

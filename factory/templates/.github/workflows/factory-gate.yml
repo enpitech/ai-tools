@@ -1,0 +1,18 @@
+# The last gate. Make "factory-gate" a REQUIRED check on the main branch.
+name: factory-gate
+on: { pull_request: {} }
+permissions: { contents: read }
+jobs:
+  factory-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, ref: "${{ github.event.pull_request.head.sha }}" }
+      - uses: actions/checkout@v4
+        with: { repository: enpitech/ai-tools, ref: PINNED_COMMIT, path: .factory-kit }
+      - run: mv .factory-kit "$RUNNER_TEMP/kit"
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: node "$RUNNER_TEMP/kit/factory/scripts/ci-gate.mjs" --base "origin/$BASE" --head-branch "$HEAD"
+        env: { BASE: "${{ github.base_ref }}", HEAD: "${{ github.head_ref }}" }
