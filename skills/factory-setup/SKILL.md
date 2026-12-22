@@ -1,6 +1,6 @@
 ---
 name: factory-setup
-description: Guides a non-technical person through connecting the factory to a Bitbucket repository (and Expo) in a cloud session, one step at a time, and checks every step. Use when the factory is not set up yet, when its access stops working, or when the person asks to set up or connect the factory.
+description: Guides a non-technical person through connecting the factory to a Bitbucket repository in a cloud session, one step at a time, and checks every step. Use when the factory is not set up yet, when its access stops working, or when the person asks to set up or connect the factory.
 ---
 # Factory setup
 
@@ -18,7 +18,7 @@ If the step belongs to an admin, say: "This one is not yours to fix. Please send
 
 **cloud** - Open a new session, choose the cloud instead of this computer, and pick "No repository".
 
-**repository** - Ask for the link to the project's page on Bitbucket, and whether it is a mobile app. Then run the check with `--repo <link>` (add `--expo` for a mobile app).
+**repository** - Ask for the link to the project's page on Bitbucket, and whether it is a mobile app. Then run the check with `--repo <link>` (add `--mobile` for a mobile app).
 
 **code-access** - two messages:
 1. *Make the key.* Open https://id.atlassian.com/manage-profile/security/api-tokens, then "Create API token with scopes". Name: "Claude factory". Expiry: up to them; suggest three months. App: Bitbucket. Tick exactly these four: read:repository:bitbucket, write:repository:bitbucket, read:pullrequest:bitbucket, write:pullrequest:bitbucket. Create, copy it, and keep that page open: it is shown only once.
@@ -31,7 +31,7 @@ Only if you have no such tool, guide them by hand: claude.ai/code, the environme
 
 **write-access** - The key can read but not write. Make a new key with all four boxes ticked, and store it again for both websites with the key form. If the old one stays in use, have them delete it under the environment's "Network secrets".
 
-**Expo** (only when the check mentions it) - In Claude: Settings, Connectors, find Expo, Connect, and sign in with their own Expo account. Then list the recent builds to prove it works.
+**phone** (only for a mobile app, and optional) - Run `node "${CLAUDE_PLUGIN_ROOT}/factory/scripts/phone-check.mjs"`. If it says phone screens can be tested here, this step is done. If not, explain the two choices in plain words. Expo's cloud: Settings, Connectors, find Expo, Connect, sign in with their own Expo account, then list the recent builds to prove it works; builds can take a while. Or run the factory on a computer that has an Android emulator. They may also skip this: everything else works, but phone screens stay unproven.
 
 A new secret may need a new session. If a step still fails right after they stored a key, ask them to start a new session and say "setup".
 

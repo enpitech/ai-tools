@@ -164,6 +164,15 @@ export function checkPlan(plan, stage, opts) {
       say('structure', c.id, `Criterion ${c.id} checks a fact shown on screen, so it needs "expected" (the value for one real example) and "source" (where that value was worked out from, not our own code).`);
     }
   }
+  const platforms = arr(plan.feature.platforms);
+  if (!platforms.length) say('structure', 'feature', 'The plan does not say where the feature is used. Fill feature.platforms (web, android, ios, other).');
+  for (const { c } of allCriteria(plan)) {
+    if (c.platform && !platforms.includes(c.platform)) say('structure', c.id, `Criterion ${c.id} is for ${c.platform}, which feature.platforms does not list.`);
+    if (!c.platform && platforms.length > 1 && c.kind === 'screen') say('structure', c.id, `Criterion ${c.id} must say which platform it is for (${platforms.join(', ')}). A screen on two platforms is two criteria.`);
+  }
+  for (const p of platforms) {
+    if (platforms.length > 1 && !allCriteria(plan).some(({ c }) => c.platform === p)) say('structure', 'feature', `The feature is for ${p}, but no criterion is checked there.`);
+  }
   for (const u of plan.userStates) {
     if (!covered.has(u.id)) say('structure', u.id, `User state ${u.id} (${u.userType}, ${u.dataState}) has no criterion. Every row of the table needs at least one.`);
   }
@@ -263,6 +272,9 @@ export function checkPlan(plan, stage, opts) {
       if (c.waiver) continue; // judged above
       if (!c.qa || c.qa.verdict !== 'met') say('qa', c.id, `Final QA has not confirmed criterion ${c.id} of ${m.id} (QA verdict: ${c.qa ? c.qa.verdict : 'none'}): ${c.text}`);
       else if (!c.evidence.some((e) => e.by === 'qa')) say('qa', c.id, `Criterion ${c.id} is confirmed by QA without QA's own proof.`);
+      else if (['android', 'ios'].includes(c.platform || (platforms.length === 1 && platforms[0])) && !c.evidence.some((e) => e.by === 'qa' && ['screenshot', 'video'].includes(e.type))) {
+        say('qa', c.id, `Criterion ${c.id} is about a phone, so QA must show it with its own screenshot or recording from a phone.`);
+      }
     }
     if (git) {
       checkProtected(git.changedSinceBase(config.baseBranch), 'the branch');

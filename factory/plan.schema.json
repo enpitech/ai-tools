@@ -17,6 +17,7 @@
       "properties": {
         "title": { "type": "string", "minLength": 1 },
         "request": { "type": "string", "minLength": 1, "description": "The person's request in their own words, unchanged. The final evaluation compares the result with this text." },
+        "platforms": { "type": "array", "minItems": 1, "items": { "enum": ["web", "android", "ios", "other"] }, "description": "Where this feature is used. Phone tools start only for android or ios. other = nothing on screen." },
         "design": { "type": "array", "items": { "type": "string" }, "description": "Links to the designs." },
         "branch": { "type": "string", "minLength": 1 }
       }
@@ -100,6 +101,7 @@
               "properties": {
                 "id": { "type": "string", "pattern": "^M[0-9]+-C[0-9]+$" },
                 "text": { "type": "string", "minLength": 1 },
+                "platform": { "enum": ["web", "android", "ios", "other"], "description": "Where this criterion is checked. Needed when the feature has more than one platform." },
                 "kind": { "enum": ["screen", "data", "behavior", "other"], "description": "screen = needs a screenshot or a recording. data = needs 'expected' and 'source'." },
                 "userStateIds": { "type": "array", "items": { "type": "string" } },
                 "expected": { "type": "string", "description": "For data: the expected value for one real example." },

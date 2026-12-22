@@ -2,7 +2,7 @@
 // Checks the setup step by step and says the ONE thing to do next. Exit 0 = ready.
 //   --repo <link>   remember which Bitbucket repository to work on
 //   --base <name>   its main branch, when that is not "main"
-//   --expo          the product is a mobile app
+//   --mobile        the product is a mobile app
 import { projectDirFrom } from '../lib/config.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,7 +13,7 @@ const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.a
 if (process.argv.includes('--repo')) {
   const repo = parseRepoLink(arg('--repo'));
   if (!repo) { console.log('SETUP: NOT READY\nNext step (person): repository\nThat is not a link to a Bitbucket repository.'); process.exit(1); }
-  fs.writeFileSync(path.join(start, SETUP_FILE), JSON.stringify({ ...repo, baseBranch: arg('--base') || 'main', folder: 'product', needsExpo: process.argv.includes('--expo') }, null, 2) + '\n');
+  fs.writeFileSync(path.join(start, SETUP_FILE), JSON.stringify({ ...repo, baseBranch: arg('--base') || 'main', folder: 'product', mobile: process.argv.includes('--mobile') }, null, 2) + '\n');
 }
 if (needsRepo(start)) { console.log('SETUP: NOT READY\nNext step (person): repository\nNo product repository is chosen yet.'); process.exit(1); }
 let s;
@@ -27,4 +27,4 @@ if (next) {
   console.log(`SETUP: NOT READY\nNext step (${next.who}): ${next.id}\n${next.say}`);
   process.exit(1);
 }
-console.log(`SETUP: READY\nThe product is in ${s.productDir}. Start from "${s.baseBranch}" and name the branch factory/<short-name>.${s.needsExpo ? '\nStill to check by you: the Expo tools answer (list the recent builds).' : ''}`);
+console.log(`SETUP: READY\nThe product is in ${s.productDir}. Start from "${s.baseBranch}" and name the branch factory/<short-name>.${s.mobile ? '\nMobile app: do the optional "phone" step (phone-check.mjs).' : ''}`);

@@ -60,7 +60,7 @@ export function basePlan() {
   return {
     schemaVersion: 1,
     status: 'active',
-    feature: { title: 'Order history', request: 'Show each customer their past orders.', design: ['https://example.invalid/design'], branch: 'feat/order-history' },
+    feature: { title: 'Order history', request: 'Show each customer their past orders.', design: ['https://example.invalid/design'], branch: 'feat/order-history', platforms: ['web'] },
     risk: { level: 'low', reason: 'New screen only; no shared code.', reviewer: null, decision: null },
     gapCheck: { status: 'asked', checked: 'User types, data states, every fact on screen.', decision: null },
     userStates: [

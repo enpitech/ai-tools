@@ -243,3 +243,21 @@ test('review report: counts what slipped past the review and what the plan misse
   assert.equal(r.reviewCatchRate, 25);
   assert.equal(r.foundBy.person, 2);
 });
+
+test('platforms: the plan says where the feature is used, and each platform is really checked there', async () => {
+  const at = (platforms, set = []) => { const p = basePlan(); if (platforms) p.feature.platforms = platforms; else delete p.feature.platforms; set.forEach((x, i) => { if (x) p.milestones[0].criteria[i].platform = x; }); return text(checkPlan(p, 'plan', opts({ seen: {} }))); };
+  assert.equal(at(['web']), ''); assert.equal(at(['android']), ''); assert.equal(at(['web', 'android'], ['web', 'android']), '');
+  assert.match(at(undefined), /does not say where the feature is used/);
+  assert.match(at(['web', 'android'], ['web']), /for android, but no criterion/);
+  assert.match(at(['web', 'android'], [undefined, 'android']), /must say which platform/);
+  assert.match(at(['web'], ['ios']), /which feature.platforms does not list/);
+});
+
+test('a phone criterion needs a picture or recording from QA; a log is not enough', async () => {
+  const { plan, state } = await provenDone();
+  plan.feature.platforms = ['android']; qaPass(plan);
+  const c = plan.milestones[0].criteria[1];
+  const as = (type) => { for (const e of c.evidence) if (e.by === 'qa') e.type = type; return text(checkPlan(plan, 'done', opts(state))); };
+  assert.match(as('log'), /M1-C2 is about a phone/);
+  assert.doesNotMatch(as('video'), /M1-C2 is about a phone/);
+});

@@ -107,7 +107,7 @@ export function decideBash(command, ctx) {
 
   let dir = ctx.cwd || projectDir;
   let switchedTo = null; // a branch this same command line moved to
-  let moved = false; // this command line changes the branch or the folder's repository
+  let before = 0; // commands before this one, other than cd: any of them could change the branch
   for (const all of splitCommand(command)) {
     // Files written with > are checked first, whatever the program is.
     const words = [], redirectTargets = [];
@@ -115,13 +115,24 @@ export function decideBash(command, ctx) {
     const written = protectedHit(redirectTargets, dir);
     if (written) return written;
     const p = program(words);
-    if (words.some((w) => GIT_ENV.test(w)) && (!p || ['git', 'export', 'set'].includes(p.name))) return deny('Git is not redirected with GIT_ variables here.', 'run the plain git command in the right folder.');
+    const front = words.slice(0, p ? words.length - p.args.length : words.length); // VAR=x before the program
+    if ([...front, ...(p && ['export', 'declare', 'typeset', 'set', 'setx'].includes(p.name) ? p.args : [])].some((w) => GIT_ENV.test(w))) return deny('Git is not redirected with GIT_ variables here.', 'run the plain git command in the right folder.');
     if (!p) continue;
 
+    if (!['cd', 'pushd', 'set-location'].includes(p.name)) before++;
+
     if (SHELLS.includes(p.name) || p.name === 'eval') {
-      const at = p.args.findIndex((a) => /^-[a-z]*c$/.test(a));
-      const inner = p.name === 'eval' ? p.args.join(' ') : at >= 0 ? p.args[at + 1] : null;
-      if (inner) { const r = decideBash(inner, { ...ctx, cwd: dir, branchOf: moved ? () => null : ctx.branchOf }); if (r.decision !== 'allow') return r; }
+      const at = p.args.findIndex((a) => /^-[a-zA-Z]*c[a-zA-Z]*$/.test(a));
+      if (p.name !== 'eval' && at < 0) {
+        if (p.args.some((a) => !a.startsWith('-')) || p.args.includes('--version')) continue; // a script file
+        return deny('Commands are not piped into a shell.', 'run them directly.');
+      }
+      const inner = p.name === 'eval' ? p.args.join(' ') : p.args[at + 1];
+      if (!inner || /^[-+]/.test(inner)) return deny('This command cannot be read.', 'run it directly, without a shell around it.');
+      // Git inside another shell could change the branch or folder unseen, so it is always run directly.
+      if (/\bgit\b/i.test(inner) || (p.name === 'eval' && /\b(cd|pushd|popd)\b/.test(inner))) return deny('Git is not run inside another shell.', 'run the git command directly.');
+      const r = decideBash(inner, { ...ctx, cwd: dir });
+      if (r.decision !== 'allow') return r;
       continue;
     }
 
@@ -137,7 +148,7 @@ export function decideBash(command, ctx) {
       if (ctx.aliasOf && g.sub && ctx.aliasOf(gitDir, g.sub)) return deny(`"git ${g.sub}" is a shortcut set on this computer.`, 'write the full git command.');
       if (g.sub === 'push') {
         if (config.push === 'feature-branch') {
-          if (moved) return deny('A push is not combined with a change of branch.', 'run git push -u origin HEAD as its own command.');
+          if (before > 1) return deny('A push is not combined with other commands before it.', 'run git push -u origin HEAD as its own command.');
           // Only one plain form is understood, so nothing can be hidden in another one.
           const branch = ctx.branchOf ? ctx.branchOf(gitDir) : null;
           const full = `HEAD:refs/heads/${branch}`; // names the target itself, so no setting can change it
@@ -164,18 +175,22 @@ export function decideBash(command, ctx) {
       if ((g.sub === 'config' && changesGitSettings(g.rest)) || (g.sub === 'remote' && ['add', 'set-url', 'rename', 'remove', 'rm', 'set-head'].includes(g.rest.find((a) => !a.startsWith('-'))))) {
         return deny('This git setting decides where work is published or which checks run.', 'leave it as it is, or ask the person.');
       }
+      if (['fetch', 'pull'].includes(g.sub)) {
+        const names = g.rest.filter((a) => !a.startsWith('-'));
+        if ((names[0] && !/^[\w-]+$/.test(names[0])) || names.slice(1).some((a) => a.includes(':')) || g.rest.some((a) => /^--(refmap|update-head-ok)/.test(a))) return deny('Branches are not moved by hand.', 'use git fetch origin, without an address or a destination.');
+      }
+      if (g.sub === 'send-pack') return deny('Agents publish only with git push.', 'use exactly: git push -u origin HEAD.');
       if (g.sub === 'update-ref' || (g.sub === 'symbolic-ref' && g.rest.filter((a) => !a.startsWith('-')).length > 1)) return deny('Branches are not moved by hand.', 'use git switch and git commit.');
       if (g.sub === 'branch') {
         const names = g.rest.filter((a) => !a.startsWith('-'));
         const change = g.rest.some((a) => /^-[a-zA-Z]*[fdDmMcC]/.test(a) || ['--force', '--delete', '--move', '--copy'].includes(a));
         if (change) {
-          moved = true;
           const here = names.length < 2 && ctx.branchOf ? ctx.branchOf(gitDir) : null;
           if ([...names, here].some((n) => n && config.protectedBranches.includes(n))) return deny('A shared branch is not moved, renamed or deleted.', 'work on your own branch (git switch -c <name>).');
         }
       }
       if (g.sub === 'checkout' || g.sub === 'switch') {
-        moved = true;
+
         const flag = g.rest.findIndex((a) => ['-b', '-B', '-c', '-C', '--orphan'].includes(a));
         const target = flag >= 0 ? g.rest[flag + 1] : g.rest.find((a) => !a.startsWith('-'));
         if (g.rest.includes('-') || (target && target.startsWith('@{'))) return deny('It is not clear which branch this goes to.', 'name the branch.');
@@ -223,12 +238,21 @@ export function decideBash(command, ctx) {
   return ALLOW;
 
   function protectedHit(candidates, fromDir, kind = null) {
-    const names = candidates.filter((a) => a && !a.startsWith('-') && a !== '>');
+    const target = (kind === 'move' || kind === 'copy') && candidates.map((a) => /^(?:-[a-zA-Z]*t|--target-directory=)(.+)$/.exec(a || '')).find(Boolean);
+    const names = candidates.filter((a) => a && !a.startsWith('-') && a !== '>').concat(target ? [target[1]] : []);
+    const whole = kind === 'move' || (kind === 'copy' && candidates.some((a) => /^(-[a-zA-Z]*[rRa]|--recursive|--archive|-recurse$)/i.test(a))); // folders too
     const abs = (a) => path.resolve(fromDir, a.replace(/\\/g, '/')); // Windows-style paths too
     const list = names.map((a, i) => ({ a, removing: kind === 'remove' || (kind === 'move' && i < names.length - 1) }));
     if (kind === 'move' || kind === 'copy') { // into a folder: the file keeps its name there
       const dest = names[names.length - 1];
-      for (const src of names) for (const d of new Set([dest, names[0]])) if (src !== d) list.push({ a: `${d}/${src.split(/[\\/]/).pop()}`, removing: false });
+      for (const src of names) for (const d of new Set([dest, names[0]])) {
+        if (src === d) continue;
+        const name = src.replace(/[\\/]+$/, '').split(/[\\/]/).pop();
+        const into = abs(name === '.' ? d : `${d}/${name}`);
+        const covers = (dir) => guardedFiles(ctx).some((g) => g.toLowerCase() === dir.toLowerCase() || parents(g).some((x) => x.toLowerCase() === dir.toLowerCase()));
+        if (whole && (covers(into) || path.basename(abs(d)).toLowerCase() === '.claude')) return hidden();
+        list.push({ a: `${d}/${name}`, removing: false });
+      }
     }
     for (const { a, removing } of list) {
       const file = abs(a);
@@ -259,7 +283,7 @@ export function decideBash(command, ctx) {
 
 /** Every file the gates own, for commands that name a folder or a pattern instead of a file. */
 function guardedFiles({ config, projectDir, kitDir }) {
-  return [config.stateFile, ...CONFIG_NAMES, 'factory.setup.json', '../factory.setup.json',
+  return [config.stateFile, ...CONFIG_NAMES, '.git', 'factory.setup.json', '../factory.setup.json',
     ...(config.protectSettings ? ['.claude/settings.json', '.claude/settings.local.json'] : [])]
     .map((f) => path.resolve(projectDir, f)).concat(kitDir ? [path.resolve(kitDir)] : []);
 }
@@ -285,6 +309,8 @@ function gateFile(abs, ctx) {
   if (same(abs, path.resolve(projectDir, config.stateFile))) {
     return deny("This file records the person's replies and belongs to the gates.", 'leave it alone; if a gate is wrong, tell the person.');
   }
+  const parts = abs.split(/[\\/]/), at = parts.findIndex((x) => x.toLowerCase() === '.git');
+  if (at >= 0 && parts[parts.length - 1] !== 'index.lock') return deny("Git's own folder is not edited by hand.", 'use git commands.');
   const inside = (dir) => { const r = path.relative(dir, abs); return !r.startsWith('..') && !path.isAbsolute(r); };
   const isConfig = rel && CONFIG_NAMES.some((n) => n.toLowerCase() === rel.toLowerCase());
   const isSettings = config.protectSettings && /(^|[\\/])\.claude[\\/]settings(\.local)?\.json$/i.test(abs);

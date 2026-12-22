@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { readSetup, checkSetup, markSetup, setupDone, parseRepoLink, needsRepo } from '../lib/setup.mjs';
 import { decideWorkflow, decideBash } from '../lib/rules.mjs';
 import { loadConfig } from '../lib/config.mjs';
-import { tmpDir, write, node, config } from './helpers.mjs';
+import { KIT, tmpDir, write, node, config } from './helpers.mjs';
 
-const SETUP = { workspace: 'acme', repository: `shop-${process.pid}`, needsExpo: true };
+const SETUP = { workspace: 'acme', repository: `shop-${process.pid}`, mobile: true };
 const cloud = { CLAUDE_CODE_REMOTE: 'true' };
 function world(t, broken = {}) {
   const dir = tmpDir(t); write(dir, 'factory.setup.json', SETUP);
@@ -83,4 +84,20 @@ test('setup: without a config file the project\'s own checks are used', (t) => {
   const { config: c, source } = loadConfig(dir);
   assert.equal(source, 'detected');
   assert.deepEqual(Object.entries(c.verify.workspaces).map(([k, w]) => [k, w.steps.map((x) => x.name)]), [['root', ['test']], ['apps/web', ['typecheck', 'lint']]]);
+});
+
+test('the phone check says what is missing and never fails without an explanation', (t) => {
+  const home = tmpDir(t);
+  const run = (env) => { try { return { code: 0, out: execFileSync(process.execPath, [path.join(KIT, 'scripts/phone-check.mjs'), '--json'], { encoding: 'utf8', env: { PATH: '', HOME: home, USERPROFILE: home, ...env } }) }; } catch (e) { return { code: e.status, out: e.stdout }; } };
+  const none = run({}); assert.equal(none.code, 1); assert.match(JSON.parse(none.out).android.missing[0], /Android tools/);
+  if (process.platform === 'win32') return;
+  const tool = (p, body) => { const f = path.join(home, 'sdk', p); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, `#!/bin/sh\n${body}\n`, { mode: 0o755 }); };
+  const env = { ANDROID_HOME: path.join(home, 'sdk') };
+  for (const [n, there] of [['Pixel_8', true], ['Broken', false]]) { const d = path.join(home, '.android/avd', `${n}.avd`); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(home, '.android/avd', `${n}.ini`), `path=${d}\n`); if (there) fs.writeFileSync(path.join(d, 'config.ini'), 'x'); }
+  tool('platform-tools/adb', "printf 'List of devices attached\\nR5CT12\\tdevice\\n'");
+  tool('emulator/emulator', '[ "$1" = -list-avds ] && echo Broken && echo Pixel_8 && exit 0; exit 1');
+  const slow = JSON.parse(run(env).out).android;
+  assert.deepEqual([slow.ready, slow.running, slow.avds], [false, [], ['Pixel_8']], "a person's phone is not used"); assert.match(slow.missing[0], /acceleration/);
+  tool('emulator/emulator', '[ "$1" = -list-avds ] && echo Pixel_8; exit 0');
+  assert.equal(run(env).code, 0);
 });

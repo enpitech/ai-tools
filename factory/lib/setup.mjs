@@ -17,7 +17,7 @@ export function readSetup(startDir) {
   for (const k of ['workspace', 'repository']) if (!safe.test(s[k] || '')) throw new Error(`${SETUP_FILE}: "${k}" is missing or not a plain name.`);
   const folder = s.folder || 'product';
   if (!safe.test(folder) || folder.startsWith('.')) throw new Error(`${SETUP_FILE}: "folder" must be a plain folder name.`);
-  return { baseBranch: 'main', needsExpo: false, ...s, folder, startDir, productDir: path.join(startDir, folder) };
+  return { baseBranch: 'main', mobile: false, ...s, folder, startDir, productDir: path.join(startDir, folder) };
 }
 
 /** A link such as https://bitbucket.org/acme/shop/src/main/ -> { workspace, repository } */
