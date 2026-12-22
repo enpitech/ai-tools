@@ -331,6 +331,7 @@ export function checkPlan(plan, stage, opts) {
       if (!arr(i.evidence).length) return say('issue', i.id, `Issue ${i.id} is marked fixed with no proof of the fix.`);
       for (const e of i.evidence) { const p = evidenceProblem(e); if (p) say('issue', i.id, `Proof for the fix of ${i.id}: ${p}.`); }
     }
+    if (i.status === 'noted' && (i.criterion || i.foundBy === 'person')) say('issue', i.id, `Issue ${i.id} is ${i.criterion ? `about criterion ${i.criterion}` : 'from the person'}, so it cannot be set aside as a note. Fix it, or ask the person to accept it.`);
     if (i.status === 'accepted') {
       const p = i.acceptance ? undecided(`ACC:${i.id}`) : `Issue ${i.id} is marked accepted, but only the person can accept a problem unfixed. Add "acceptance" with the reason and ask them.`;
       if (p) say('issue', i.id, p);
@@ -369,7 +370,8 @@ export function reviewReport(plan) {
     criteria: crit.size,
     foundBy: { developer: by('developer'), reviewer: by('reviewer'), codeReview: by('code-review'), qa: by('qa'), person: by('person') },
     reviewEscapes: escaped.map((i) => ({ issue: i.id, criterion: i.criterion, foundBy: i.foundBy, text: i.text })),
-    planMisses: uncovered.map((i) => ({ issue: i.id, foundBy: i.foundBy, text: i.text })),
+    notes: issues.filter((i) => i.status === 'noted').map((i) => ({ issue: i.id, foundBy: i.foundBy, text: i.text })),
+    planMisses: uncovered.filter((i) => i.status !== 'noted').map((i) => ({ issue: i.id, foundBy: i.foundBy, text: i.text })),
     reviewCatchRate: caught + late.length ? Math.round((caught / (caught + late.length)) * 100) : null,
   };
 }

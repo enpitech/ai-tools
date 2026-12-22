@@ -117,14 +117,15 @@ export function decideBash(command, ctx) {
     const p = program(words);
     const front = words.slice(0, p ? words.length - p.args.length : words.length); // VAR=x before the program
     if ([...front, ...(p && ['export', 'declare', 'typeset', 'set', 'setx'].includes(p.name) ? p.args : [])].some((w) => GIT_ENV.test(w))) return deny('Git is not redirected with GIT_ variables here.', 'run the plain git command in the right folder.');
-    if (!p) continue;
+    if (!p) { before++; continue; }
 
     if (!['cd', 'pushd', 'set-location'].includes(p.name)) before++;
 
     if (SHELLS.includes(p.name) || p.name === 'eval') {
       const at = p.args.findIndex((a) => /^-[a-zA-Z]*c[a-zA-Z]*$/.test(a));
       if (p.name !== 'eval' && at < 0) {
-        if (p.args.some((a) => !a.startsWith('-')) || p.args.includes('--version')) continue; // a script file
+        // Only the plain form "bash script.sh" is understood; options before the file are not.
+        if (p.args[0] === '--version' || (p.args[0] && !/^[-+<]|^\/dev\/|^\/proc\//.test(p.args[0]))) continue;
         return deny('Commands are not piped into a shell.', 'run them directly.');
       }
       const inner = p.name === 'eval' ? p.args.join(' ') : p.args[at + 1];
@@ -148,7 +149,7 @@ export function decideBash(command, ctx) {
       if (ctx.aliasOf && g.sub && ctx.aliasOf(gitDir, g.sub)) return deny(`"git ${g.sub}" is a shortcut set on this computer.`, 'write the full git command.');
       if (g.sub === 'push') {
         if (config.push === 'feature-branch') {
-          if (before > 1) return deny('A push is not combined with other commands before it.', 'run git push -u origin HEAD as its own command.');
+          if (before > 1 || /[$`]/.test(String(command))) return deny('A push is not combined with other commands before it.', 'run git push -u origin HEAD as its own command.');
           // Only one plain form is understood, so nothing can be hidden in another one.
           const branch = ctx.branchOf ? ctx.branchOf(gitDir) : null;
           const full = `HEAD:refs/heads/${branch}`; // names the target itself, so no setting can change it
@@ -238,7 +239,7 @@ export function decideBash(command, ctx) {
   return ALLOW;
 
   function protectedHit(candidates, fromDir, kind = null) {
-    const target = (kind === 'move' || kind === 'copy') && candidates.map((a) => /^(?:-[a-zA-Z]*t|--target-directory=)(.+)$/.exec(a || '')).find(Boolean);
+    const target = (kind === 'move' || kind === 'copy') && candidates.map((a) => /^(?:-[a-zA-Z]*t|--t[a-z-]*=)(.+)$/.exec(a || '')).find(Boolean);
     const names = candidates.filter((a) => a && !a.startsWith('-') && a !== '>').concat(target ? [target[1]] : []);
     const whole = kind === 'move' || (kind === 'copy' && candidates.some((a) => /^(-[a-zA-Z]*[rRa]|--recursive|--archive|-recurse$)/i.test(a))); // folders too
     const abs = (a) => path.resolve(fromDir, a.replace(/\\/g, '/')); // Windows-style paths too
@@ -248,7 +249,8 @@ export function decideBash(command, ctx) {
       for (const src of names) for (const d of new Set([dest, names[0]])) {
         if (src === d) continue;
         const name = src.replace(/[\\/]+$/, '').split(/[\\/]/).pop();
-        const into = abs(name === '.' ? d : `${d}/${name}`);
+        const contents = name === '.' || /[\\/]$/.test(src) || candidates.some((a) => /^(-[a-zA-Z]*T|--no-t)/.test(a || '')); // the folder's files, not the folder
+        const into = abs(contents ? d : `${d}/${name}`);
         const covers = (dir) => guardedFiles(ctx).some((g) => g.toLowerCase() === dir.toLowerCase() || parents(g).some((x) => x.toLowerCase() === dir.toLowerCase()));
         if (whole && (covers(into) || path.basename(abs(d)).toLowerCase() === '.claude')) return hidden();
         list.push({ a: `${d}/${name}`, removing: false });

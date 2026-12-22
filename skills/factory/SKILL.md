@@ -17,7 +17,7 @@ When they reply, write each answer into its `decision` as `{ words, at }`. `word
 - questions: add them to `gaps` (with `milestones`), ask the person, then start again. If an answer changes something already built, also record it under `issues`, so the build fixes it.
 - problems after three attempts: tell the person what was tried and what is still wrong.
 
-**4. Show.** Run `plan-check.mjs --sheet` and send the person the picture sheet, the screenshots and the recordings. Set `humanReview.status` to `asked`. Ask for **one list** of everything wrong or missing, or "no problems". **Stop and wait.**
+**4. Show.** Run `plan-check.mjs --sheet` and send the person the picture sheet, the screenshots and the recordings. Set `humanReview.status` to `asked`. If there are notes (issues marked `noted`), list them in one short line each as "seen on the way, not changed"; they may ask for any of them. Ask for **one list** of everything wrong or missing, or "no problems". **Stop and wait.**
 
 **5. Fix.** Record their reply in `humanReview` (exact quote) and each point under `issues` with `foundBy: "person"`. Run `plan-check.mjs --args fix`, start `factory-build` with it, and show the result again. They may accept a problem unfixed; quote them.
 

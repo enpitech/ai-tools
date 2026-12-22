@@ -8,14 +8,19 @@ const P = 'enpitech:'
 const MAX = 3
 const VERDICTS = { type: 'object', required: ['criteria', 'issues'], properties: {
   criteria: { type: 'array', items: { type: 'object', required: ['id', 'verdict'], properties: { id: { type: 'string' }, verdict: { enum: ['met', 'not_met', 'not_checked'] }, proof: { type: 'string' }, note: { type: 'string' } } } },
-  issues: { type: 'array', items: { type: 'object', required: ['text'], properties: { text: { type: 'string' }, criterion: { type: 'string' } } } } } }
+  issues: { type: 'array', items: { type: 'object', required: ['text', 'weight'], properties: { text: { type: 'string' }, weight: { enum: ['must', 'note'] }, criterion: { type: 'string' } } } } } }
 const BUILT = { type: 'object', required: ['status', 'summary', 'gaps'], properties: { status: { enum: ['built', 'blocked'] }, commit: { type: 'string' }, summary: { type: 'string' }, gaps: { type: 'array', items: { type: 'string' } }, gotchas: { type: 'array', items: { type: 'string' } } } }
 const GATE = { type: 'object', required: ['exitCode', 'output'], properties: { exitCode: { type: 'integer' }, output: { type: 'string' } } }
+
+const WEIGHT = 'Give every issue a weight. `must` only when it breaks a criterion or a clear part of the request, breaks something that worked before this feature, loses or exposes someone\'s data, or can take the product down. Everything else is `note`: older problems the feature did not cause, very rare cases, style, ideas, housekeeping. A note is shown to the person and does not hold up the work.'
+let notes = [] // real, but not a reason to hold up the work: listed for the person and the developer
 
 // Every id must come back "met" with proof. A missing id is a failure, not a pass.
 function failures(ids, result, foundBy) {
   if (!result) return [{ foundBy, text: `The ${foundBy} did not finish` }]
-  const out = result.issues.map((i) => ({ foundBy, criterion: i.criterion, text: i.text }))
+  const isNote = (i) => i.weight === 'note' && !i.criterion
+  notes = [...notes, ...result.issues.filter((i) => isNote(i) && !notes.some((x) => x.text === i.text)).map((i) => ({ foundBy, text: i.text }))]
+  const out = result.issues.filter((i) => !isNote(i)).map((i) => ({ foundBy, criterion: i.criterion, text: i.text }))
   for (const id of ids) {
     const c = result.criteria.find((x) => x.id === id)
     if (!c) out.push({ foundBy, criterion: id, text: `${id} was not reported at all` })
@@ -24,14 +29,15 @@ function failures(ids, result, foundBy) {
   }
   return out
 }
-async function review(what, ids, label) {
+async function review(what, ids, label, before = []) {
+  const again = before.length ? `\nThis is a repeat review. Check that these problems are gone and that the fix broke nothing; do not search the rest again:\n${JSON.stringify(before)}` : ''
   const [spec, code] = await parallel([
-    () => agent(`Review ${what}. Criteria: ${ids.join(', ')}. Return a verdict and your proof file for every id, plus every other real problem.`, { agentType: P + 'factory-reviewer', model: 'fable', phase: 'Review', label: `review ${label}`, schema: VERDICTS }),
-    () => agent(`Use the code-review skill, at its default effort, on ${what}. Do not change any file. Return only real defects as issues, and criteria as an empty list.`, { phase: 'Review', label: `code review ${label}`, schema: VERDICTS }),
+    () => agent(`Review ${what}. Criteria: ${ids.join(', ')}. Return a verdict and your proof file for every id, plus every other real problem. ${WEIGHT}${again}`, { agentType: P + 'factory-reviewer', model: 'fable', phase: 'Review', label: `review ${label}`, schema: VERDICTS }),
+    () => agent(`Use the code-review skill, at its default effort, on ${again ? `the last code commit of ${what}` : what}. Do not change any file. Return only real defects as issues, and criteria as an empty list. ${WEIGHT}${again}`, { model: 'opus', phase: 'Review', label: `code review ${label}`, schema: VERDICTS }),
   ])
   return [...failures(ids, spec, 'reviewer'), ...failures([], code, 'code-review')]
 }
-const stopWith = (reason, more) => ({ finished: false, reason, ...more })
+const stopWith = (reason, more) => ({ finished: false, reason, notes, ...more })
 
 const all = args.milestones.flatMap((m) => m.criteria)
 let gotchas = []
@@ -47,9 +53,9 @@ if (args.mode === 'build') {
       if (built.status === 'blocked') return stopWith('The build cannot go on without an answer', { milestone: m.id, questions: [...questions, ...built.gaps], summary: built.summary })
       questions = [...questions, ...built.gaps.filter((g) => !questions.includes(g))]
       gotchas = [...gotchas, ...(built.gotchas || [])]
-      problems = await review(`milestone ${m.id} (its commit against the milestone before it)`, m.criteria, m.id)
+      problems = await review(`milestone ${m.id} (its commit against the milestone before it)`, m.criteria, m.id, problems)
       if (problems.length) { log(`${m.id}: ${problems.length} problems, attempt ${n} of ${MAX}`); continue }
-      const gate = await agent(`Run the gate command with: --stage milestone --milestone ${m.id}\nOnly if it exits 0: set the status of ${m.id} to "done" in factory/plan.json and commit the factory/ folder.`, { agentType: P + 'factory-clerk', model: 'haiku', phase: 'Gate', label: `gate ${m.id}`, schema: GATE })
+      const gate = await agent(`Run the gate command with: --stage milestone --milestone ${m.id}\nOnly if it exits 0: set the status of ${m.id} to "done" in factory/plan.json, add each of these notes to "issues" there (next free id, foundBy as given, status "noted", text unchanged; skip one that is already there), and commit the factory/ folder. Notes: ${JSON.stringify(notes)}`, { agentType: P + 'factory-clerk', model: 'haiku', phase: 'Gate', label: `gate ${m.id}`, schema: GATE })
       if (gate && gate.exitCode === 0) passed = true
       else problems = [{ foundBy: 'gate', text: gate ? gate.output : 'The gate did not run' }]
     }
@@ -65,11 +71,11 @@ for (let n = 1; n <= MAX; n++) {
   const fixed = await agent(`${open.length ? `Fix these problems in the finished feature and look for the same mistake elsewhere:\n${JSON.stringify(open)}\n` : 'Do not change any code. '}Then, on the committed code, run verify.mjs with --all --label final and put its result file in "finalVerify" in factory/plan.json. If a milestone's proof changed, update it.`, { agentType: P + 'factory-developer', phase: 'Build', label: `finished feature, round ${n}`, schema: BUILT })
   if (!fixed) { open = [...open, { foundBy: 'developer', text: 'The developer agent did not finish' }]; continue }
   if (fixed.gaps.length || fixed.status === 'blocked') return stopWith('A question for the person came up', { questions: fixed.gaps, summary: fixed.summary })
-  open = await review('the whole feature (the branch against the base branch)', all, `everything, round ${n}`)
+  open = await review('the whole feature (the branch against the base branch)', all, `everything, round ${n}`, n > 1 ? open : [])
   if (open.length) continue
-  const qa = await agent(`Test the finished feature against the whole specification. Criteria: ${all.join(', ')}. Return a verdict and your own proof file for every id, plus every other problem.`, { agentType: P + 'factory-qa', model: 'sonnet', phase: 'Final QA', label: `QA, round ${n}`, schema: VERDICTS })
+  const qa = await agent(`Test the finished feature against the whole specification. Criteria: ${all.join(', ')}. Return a verdict and your own proof file for every id, plus every other problem. ${WEIGHT}`, { agentType: P + 'factory-qa', model: 'sonnet', phase: 'Final QA', label: `QA, round ${n}`, schema: VERDICTS })
   open = failures(all, qa, 'qa')
-  if (!open.length) return { finished: true, criteria: all.length, next: 'Show the person the picture sheet and ask for one list of problems.' }
+  if (!open.length) return { finished: true, criteria: all.length, notes, next: 'Add each note to "issues" in the plan (status "noted") if it is not there yet. Show the person the picture sheet and ask for one list of problems.' }
   log(`QA round ${n}: ${open.length} problems`)
 }
 return stopWith(`The finished feature still has problems after ${MAX} rounds`, { problems: open })

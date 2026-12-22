@@ -49,7 +49,7 @@ const problems = arg('--only') === 'checks' ? [] : checkPlan(read.plan, 'done', 
 const only = arg('--only');
 // What a developer must confirm: this file cannot prove who wrote these, only that they are written.
 const p = read.plan;
-const confirm = [...p.allowances.map((a) => `change to ${a.paths.join(', ')}: ${a.reason}`), ...p.milestones.flatMap((m) => [m.verifyWaiver && `checks skipped for ${m.id}: ${m.verifyWaiver.reason}`, ...m.criteria.map((c) => c.waiver && `left out, ${c.id}: ${c.waiver.reason}`)]), ...p.issues.map((i) => i.acceptance && `accepted unfixed, ${i.id}: ${i.text}`)].filter(Boolean);
+const confirm = [...p.allowances.map((a) => `change to ${a.paths.join(', ')}: ${a.reason}`), ...p.milestones.flatMap((m) => [m.verifyWaiver && `checks skipped for ${m.id}: ${m.verifyWaiver.reason}`, ...m.criteria.map((c) => c.waiver && `left out, ${c.id}: ${c.waiver.reason}`)]), ...p.issues.map((i) => i.acceptance && `accepted unfixed, ${i.id}: ${i.text}`), ...p.issues.map((i) => i.status === 'noted' && `seen but not changed, ${i.id}: ${i.text}`)].filter(Boolean);
 if (confirm.length) console.log(`FOR THE DEVELOPER WHO APPROVES THIS, please confirm:\n${confirm.map((x) => `- ${line(x)}`).join('\n')}`);
 
 // The checks run into a separate folder, with the base branch's settings.

@@ -261,3 +261,10 @@ test('a phone criterion needs a picture or recording from QA; a log is not enoug
   assert.match(as('log'), /M1-C2 is about a phone/);
   assert.doesNotMatch(as('video'), /M1-C2 is about a phone/);
 });
+
+test('a note does not hold up the work, but a criterion or the person\'s own point cannot be made a note', async () => {
+  const { plan, state } = await provenDone();
+  const as = (more) => { plan.issues = [{ id: 'I1', foundBy: 'code-review', milestone: 'M1', text: 'an older problem elsewhere', status: 'noted', ...more }]; return checkPlan(plan, 'done', opts(state)).filter((p) => p.where === 'I1').length; };
+  assert.equal(as({}), 0); assert.equal(as({ criterion: 'M1-C1' }) > 0, true); assert.equal(as({ foundBy: 'person' }) > 0, true);
+  assert.equal(as({ status: 'open' }) > 0, true);
+});
