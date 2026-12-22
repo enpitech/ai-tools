@@ -1,13 +1,14 @@
 {
   "name": "enpitech",
   "owner": { "name": "Enpitech" },
+  "metadata": { "description": "Code review, research, planning, testing, debugging and release skills, and a gated feature factory." },
   "plugins": [
     {
       "name": "enpitech",
       "source": {
         "source": "url",
         "url": "https://github.com/enpitech/ai-tools.git",
-        "sha": "fb172a73671843d7c1afafdabc49a62b1b292d5e"
+        "sha": "a22cbb0c18205b94668c6c7602f382de54e4f507"
       }
     }
   ]
