@@ -69,3 +69,12 @@ test('after a reviewer that did not finish, the next review is a full one', asyn
   assert.doesNotMatch(calls.filter((c) => c.kind === 'review')[1].prompt, /repeat review/);
   assert.match(calls.filter((c) => c.kind === 'code')[1].prompt, /repeat review/);
 });
+
+test('a part that was already built and reviewed is not built again, unless its gate fails', async () => {
+  const args = structuredClone(ARGS); args.milestones[0].status = 'built';
+  const { result, calls } = await run({}, args);
+  assert.equal(result.finished, true);
+  assert.deepEqual(calls.filter((c) => c.kind !== 'code').map((c) => c.label.slice(0, 8)).slice(0, 2), ['gate M1', 'build M2']);
+  const missing = await run({ gate: (n) => (n === 1 ? { exitCode: 1, output: 'open' } : undefined) }, args);
+  assert.equal(missing.count('build'), 2); assert.equal(missing.result.finished, true);
+});

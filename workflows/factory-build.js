@@ -40,6 +40,7 @@ async function review(what, ids, label, before = []) {
   if (code) searched.add(`code ${what}`)
   return [...failures(ids, spec, 'reviewer'), ...failures([], code, 'code-review')]
 }
+const runGate = (m) => agent(`Run the gate command with: --stage milestone --milestone ${m.id}\nOnly if it exits 0: set the status of ${m.id} to "done" in factory/plan.json, add each of these notes to "issues" there (next free id, foundBy as given, status "noted", text unchanged; skip one that is already there), and commit the factory/ folder. Notes: ${JSON.stringify(notes)}`, { agentType: P + 'factory-clerk', model: 'haiku', phase: 'Gate', label: `gate ${m.id}`, schema: GATE })
 const stopWith = (reason, more) => ({ finished: false, reason, notes, ...more })
 
 const all = args.milestones.flatMap((m) => m.criteria)
@@ -48,6 +49,10 @@ let questions = [] // small questions do not stop the rest; they are asked toget
 if (args.mode === 'build') {
   for (const m of args.milestones) {
     if (m.status === 'done') { log(`${m.id} is already done`); continue }
+    if (m.status === 'built') { // stopped after its review: when nothing is missing any more, it is not built again
+      const gate = await runGate(m)
+      if (gate && gate.exitCode === 0) { log(`${m.id} was already built and reviewed`); continue }
+    }
     let problems = []
     let passed = false
     for (let n = 1; n <= MAX && !passed; n++) {
@@ -58,7 +63,7 @@ if (args.mode === 'build') {
       gotchas = [...gotchas, ...(built.gotchas || [])]
       problems = await review(`milestone ${m.id} (its commit against the milestone before it)`, m.criteria, m.id, problems)
       if (problems.length) { log(`${m.id}: ${problems.length} problems, attempt ${n} of ${MAX}`); continue }
-      const gate = await agent(`Run the gate command with: --stage milestone --milestone ${m.id}\nOnly if it exits 0: set the status of ${m.id} to "done" in factory/plan.json, add each of these notes to "issues" there (next free id, foundBy as given, status "noted", text unchanged; skip one that is already there), and commit the factory/ folder. Notes: ${JSON.stringify(notes)}`, { agentType: P + 'factory-clerk', model: 'haiku', phase: 'Gate', label: `gate ${m.id}`, schema: GATE })
+      const gate = await runGate(m)
       if (gate && gate.exitCode === 0) passed = true
       else problems = [{ foundBy: 'gate', text: gate ? gate.output : 'The gate did not run' }]
     }
