@@ -24,9 +24,10 @@ Language-specific checks are handled by the individual criteria files (`rules/re
 
 ### Check 3 — ENVIRONMENT VARIABLE HYGIENE
 - Cross-reference env variable usage across all layers:
-  - `.env.example`, `.env.local`, `.env.production`, docker-compose env files
-  - Frontend usage: `process.env.NEXT_PUBLIC_*`, `import.meta.env.VITE_*`, `process.env.VUE_APP_*`, etc.
-  - Backend usage: `process.env.*`, `os.environ`, `os.Getenv()`, etc.
+  - `.env.example` and the variable names in docker-compose files (do not open real `.env` files)
+  - Frontend usage: every place the client code refers to a variable with a public prefix (`NEXT_PUBLIC_`, `VITE_`, `VUE_APP_`, etc.)
+  - Backend usage: every place the server code refers to an environment variable, in whatever way its language does it
+  - Compare variable names only, in the source code and the example files. Never print or copy a value
 - Flag CRITICAL: secrets (API keys, DB passwords, tokens) exposed to frontend bundles via public env prefixes (`NEXT_PUBLIC_`, `VITE_`, `VUE_APP_`)
 - Flag WARNING: env variables used in code but missing from `.env.example`
 - Flag WARNING: env variables defined in `.env.example` but never used in code

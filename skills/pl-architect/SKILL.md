@@ -2,7 +2,7 @@
 name: pl-architect
 description: Produce a multi-file architectural plan for large features that span more than one layer, package, or subsystem. Use after pl-grill for features too big to fit in a single plan.md — splits the work into a sequence of reviewable PRs, each leaving the repo in a shippable state.
 disable-model-invocation: true
-allowed-tools: "Read, Grep, Glob, Bash, Write"
+allowed-tools: "Read, Grep, Glob"
 ---
 
 # PL-Architect — Multi-PR Architecture Plan

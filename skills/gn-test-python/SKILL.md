@@ -2,7 +2,7 @@
 name: gn-test-python
 description: Generate Python tests using pytest (or the project's existing runner) for a module, function, class, or API route. Covers happy path, edge cases, async paths, and framework-level integration (Django/Flask/FastAPI). Use when adding or shoring up tests for Python code.
 disable-model-invocation: true
-allowed-tools: "Read, Grep, Glob, Bash, Edit, Write"
+allowed-tools: "Read, Grep, Glob"
 ---
 
 # GN-Test-Python — Python Test Generation

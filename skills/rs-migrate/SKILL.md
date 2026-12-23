@@ -2,7 +2,7 @@
 name: rs-migrate
 description: Research-only mode for version migrations (React 18→19, Node 20→22, Python 3.11→3.12, framework majors). Surfaces breaking changes, codemods, real-world migration write-ups, and gotchas before you plan the upgrade. Use when planning any framework or runtime version bump.
 disable-model-invocation: true
-allowed-tools: "Read, Grep, Glob, Bash, Write, WebSearch, WebFetch"
+allowed-tools: "Read, Grep, Glob"
 ---
 
 # RS-Migrate — Migration Research

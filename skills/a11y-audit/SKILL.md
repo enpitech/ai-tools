@@ -2,7 +2,7 @@
 name: a11y-audit
 description: Run a focused accessibility audit on the current PR diff or a target directory. Checks against WCAG 2.2 AA, ARIA practices, and keyboard reachability — separate from the main cr-react review so it can run on its own. Use before shipping any user-facing UI change.
 disable-model-invocation: true
-allowed-tools: "Read, Grep, Glob, Bash, Write"
+allowed-tools: "Read, Grep, Glob"
 ---
 
 # A11Y-Audit — Accessibility Audit (Standalone)

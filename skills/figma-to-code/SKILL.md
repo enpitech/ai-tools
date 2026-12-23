@@ -1,7 +1,7 @@
 ---
 name: figma-to-code
 description: Convert Figma designs to pixel-perfect, responsive code. Use when implementing UI sections from Figma files. Requires Figma MCP and Playwright MCP servers running. Handles breakpoints, design tokens, asset export, and visual verification.
-allowed-tools: "Read, Grep, Glob, Bash, Edit, Write"
+allowed-tools: "Read, Grep, Glob"
 version: 1.0.0
 ---
 

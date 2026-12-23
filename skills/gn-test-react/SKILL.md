@@ -2,7 +2,7 @@
 name: gn-test-react
 description: Generate React/Next.js tests for a component, hook, or route using the project's existing test runner (Jest/Vitest + React Testing Library / Playwright). Produces accessible-query-based tests covering happy path, loading/error/empty states, and accessibility. Use when adding or shoring up tests for React code.
 disable-model-invocation: true
-allowed-tools: "Read, Grep, Glob, Bash, Edit, Write"
+allowed-tools: "Read, Grep, Glob"
 ---
 
 # GN-Test-React — React Test Generation
