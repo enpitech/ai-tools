@@ -2,7 +2,7 @@
 name: pr-write
 description: Generate a pull request description from the branch diff. Pulls context from plan.md and any cr-*-findings.md if present. Covers what changed, why, how it was implemented, test plan, and reviewer notes. Use before opening or updating a PR.
 disable-model-invocation: true
-allowed-tools: "Bash, Read, Grep, Glob, Write"
+allowed-tools: "Read, Grep, Glob"
 ---
 
 # PR-Write — Pull Request Description Generator

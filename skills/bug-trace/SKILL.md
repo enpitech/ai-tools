@@ -2,7 +2,7 @@
 name: bug-trace
 description: Trace a bug from symptom to root cause without writing any fix. Uses repo history, logs, stack traces, and the web (if needed) to find the original trigger. Use when a bug is reported and the cause is non-obvious — runs before pl-grill plans the fix.
 disable-model-invocation: true
-allowed-tools: "Read, Grep, Glob, Bash, Write, WebSearch, WebFetch"
+allowed-tools: "Read, Grep, Glob"
 ---
 
 # Bug-Trace — Root Cause Investigation

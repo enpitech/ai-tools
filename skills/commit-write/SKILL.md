@@ -2,7 +2,7 @@
 name: commit-write
 description: Read staged changes and write a Conventional Commits message. Detects type (feat/fix/refactor/docs/chore/test/perf), infers scope from changed paths, flags breaking changes, and suggests splitting when staged changes mix concerns. Use whenever the user is about to commit.
 disable-model-invocation: true
-allowed-tools: "Bash, Read, Grep"
+allowed-tools: "Read, Grep, Glob"
 ---
 
 # Commit-Write — Conventional Commit Messages

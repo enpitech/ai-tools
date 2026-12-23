@@ -2,7 +2,7 @@
 name: pl-grill
 description: Interview the user with structured grill-me-style questions until every fork in the design is resolved, then write a plan.md. Use when starting any non-trivial feature, bugfix, or refactor. Do not write code until pl-grill has produced an approved plan.
 disable-model-invocation: true
-allowed-tools: "Read, Grep, Glob, Bash, Write"
+allowed-tools: "Read, Grep, Glob"
 ---
 
 # PL-Grill — Grill-Me Planner

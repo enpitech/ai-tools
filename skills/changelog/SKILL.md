@@ -2,7 +2,7 @@
 name: changelog
 description: Generate a user-facing changelog or release notes from git history between two refs. Categorizes by type, translates technical commits into customer-friendly summaries, and groups breaking changes at the top. Use when cutting a release.
 disable-model-invocation: true
-allowed-tools: "Bash, Read, Write, Grep"
+allowed-tools: "Read, Grep, Glob"
 ---
 
 # Changelog — Release Notes Generator

@@ -2,7 +2,7 @@
 name: rs-library-pick
 description: Research-only mode for choosing between libraries ("should we use X or Y?"). Builds an evidence-backed comparison matrix from real-world reports — not vendor marketing. Use before adding a new dependency or replacing an existing one.
 disable-model-invocation: true
-allowed-tools: "Read, Grep, Glob, Bash, Write, WebSearch, WebFetch"
+allowed-tools: "Read, Grep, Glob"
 ---
 
 # RS-Library-Pick — Library Comparison Research

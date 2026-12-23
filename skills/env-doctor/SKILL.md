@@ -2,7 +2,7 @@
 name: env-doctor
 description: Diagnose why a project won't start, build, or test locally. Systematically checks runtime versions, dependency install state, environment variables, ports, and external service reachability. Use when a fresh clone, post-pull setup, or "works on my machine" issue blocks progress.
 disable-model-invocation: true
-allowed-tools: "Read, Grep, Glob, Bash"
+allowed-tools: "Read, Grep, Glob"
 ---
 
 # Env-Doctor — Local Environment Diagnosis

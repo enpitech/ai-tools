@@ -2,7 +2,7 @@
 name: gn-test-node
 description: Generate Node.js tests for a module, route handler, or service using the project's existing test runner (Vitest/Jest/Mocha/node:test). Covers async paths, error handling, event-loop concerns, and route-level integration. Use when adding or shoring up tests for Node code.
 disable-model-invocation: true
-allowed-tools: "Read, Grep, Glob, Bash, Edit, Write"
+allowed-tools: "Read, Grep, Glob"
 ---
 
 # GN-Test-Node — Node.js Test Generation

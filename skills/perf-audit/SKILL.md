@@ -2,7 +2,7 @@
 name: perf-audit
 description: Run a focused performance audit on the current PR diff or a target directory. Prioritizes high-impact issues — request waterfalls, blocking work, bundle bloat, N+1 queries — over micro-optimizations. Use before shipping any change touching hot paths.
 disable-model-invocation: true
-allowed-tools: "Read, Grep, Glob, Bash, Write"
+allowed-tools: "Read, Grep, Glob"
 ---
 
 # Perf-Audit — Performance Audit (Standalone)

@@ -2,7 +2,7 @@
 name: rs-deep
 description: Run a multi-pass deep research sweep before planning or coding — official docs, GitHub issues, community reports, prior art, CVEs, plus an adversarial creative pass. Use when starting a non-trivial feature, library swap, migration, or bug investigation, or whenever the user asks for "deep research" before implementation.
 disable-model-invocation: true
-allowed-tools: "Read, Grep, Glob, Bash, Write, WebSearch, WebFetch"
+allowed-tools: "Read, Grep, Glob"
 ---
 
 # RS-Deep — Pre-Plan Deep Research
